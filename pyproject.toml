@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "haparchida-vectorpdf-json"
+version = "0.1.0"
+description = "Semantic architectural vector-PDF drawing converter (JSON + Markdown + chronological history) for AI agents."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+requires-python = ">=3.10"
+dependencies = [
+    "pypdf>=4.0.0",
+]
+
+[project.optional-dependencies]
+# Optional high-speed vector & outlined-text backend (PyMuPDF is AGPL-3.0; user-installed plugin only)
+pymupdf = [
+    "pymupdf>=1.24.0",
+]
+crops = [
+    "pillow>=10.0.0",
+]
+mcp = [
+    "mcp>=1.20.0",
+]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+vectorpdf-json = "vectorpdf_json.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["vectorpdf_json*"]
+
+[tool.setuptools.package-data]
+vectorpdf_json = ["schemas/*.json"]

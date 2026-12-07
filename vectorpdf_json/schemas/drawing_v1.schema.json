@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/sw-83/haparchida-vectorpdf-json/schemas/drawing_v1.schema.json",
+  "title": "haparchida-vectorpdf-json Canonical Drawing Record (v1)",
+  "type": "object",
+  "required": [
+    "schema",
+    "doc_id",
+    "sha256",
+    "ingested_at",
+    "source_filename",
+    "logical_plan_candidate",
+    "open_cde",
+    "observed_metadata",
+    "quality_audit",
+    "chronological_comparison",
+    "pages"
+  ],
+  "properties": {
+    "schema": { "const": "vectorpdf.drawing/1" },
+    "doc_id": { "type": "string", "minLength": 12, "maxLength": 12 },
+    "sha256": { "type": "string", "minLength": 64, "maxLength": 64 },
+    "ingested_at": { "type": "string" },
+    "source_filename": { "type": "string" },
+    "logical_plan_candidate": { "type": "string" },
+    "open_cde": { "type": "object" },
+    "observed_metadata": {
+      "type": "object",
+      "required": ["filename_raw", "discrepancies", "uncertainty_notes"]
+    },
+    "quality_audit": {
+      "type": "object",
+      "required": ["backends_used", "audit_status", "confidence_scores", "llm_assistance_hints"]
+    },
+    "chronological_comparison": { "type": "object" },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["geometry", "ocg_layers", "vector_summary", "zones", "plankopf", "legende", "revision_history", "revision_clouds", "entities"]
+      }
+    }
+  }
+}

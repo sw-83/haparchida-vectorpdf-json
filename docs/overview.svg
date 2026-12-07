@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1036" width="1600" height="1036" role="img" aria-labelledby="ttl dsc">
+<title id="ttl">haparchida-vectorpdf-json at a glance</title>
+<desc id="dsc">A vector drawing PDF is fingerprinted and extracted with pypdf or, optionally, PyMuPDF. The sheet is analyzed (zones, title block, legend, revisions, rooms, dimensions). Observed values are kept side by side, disagreements are flagged and hidden layers are quarantined. The drawing is compared with its earlier revision and appended to the history. An optional LLM review flags numbers that are not on the sheet. The JSON, a Markdown briefing and RAG chunks are written, and an optional cross-sheet graph links the drawings. Dashed shapes are optional, dotted shapes are planned.</desc>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#495057"/></marker>
+<style>
+text{font-family:"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif;fill:#1f2937}
+.title{font-size:28px;font-weight:700}
+.sub{font-size:15px;fill:#4b5563}
+.h{font-size:13px;font-weight:700;fill:#6b7280;letter-spacing:.08em}
+.t{font-size:14.5px;font-weight:700}
+.tb{font-size:16px;font-weight:700}
+.s{font-size:13px;fill:#4b5563}
+.s2{font-size:12px;fill:#4b5563}
+.x{font-size:12px;fill:#6b7280}
+.flag{font-size:11.5px;fill:#6b7280}
+.badge{font-size:13px;font-weight:700;fill:#fff}
+.file{fill:#fff;stroke:#868e96;stroke-width:1.8}
+.req{fill:#edf2ff;stroke:#3b5bdb;stroke-width:1.8}
+.opt{fill:#fff;stroke:#3b5bdb;stroke-width:1.8;stroke-dasharray:7 5}
+.exp{fill:#fff4e6;stroke:#e8590c;stroke-width:2}
+.plan{fill:#f8f9fa;stroke:#868e96;stroke-width:1.8;stroke-dasharray:2 4}
+.rule{fill:#f8f9fa;stroke:#868e96;stroke-width:1.8}
+.out{fill:#ebfbee;stroke:#2b8a3e;stroke-width:1.8}
+.outopt{fill:#ebfbee;stroke:#2b8a3e;stroke-width:1.8;stroke-dasharray:7 5}
+.ar{stroke:#495057;stroke-width:2;fill:none}
+</style></defs>
+<rect width="1600" height="1036" fill="#ffffff"/>
+<text x="40" y="46" class="title">haparchida-vectorpdf-json at a glance</text>
+<text x="40" y="74" class="sub">Turns architectural vector-drawing PDFs into AI-readable JSON and briefings and tracks how each drawing changes between revisions.</text>
+<rect x="1455.8" y="30" width="24" height="15" rx="3" class="plan"/>
+<text x="1487.8" y="43" class="x">planned</text>
+<rect x="1298.8" y="30" width="24" height="15" rx="3" class="opt"/>
+<text x="1330.8" y="43" class="x">optional (flag)</text>
+<rect x="1168.1999999999998" y="30" width="24" height="15" rx="3" class="req"/>
+<text x="1200.1999999999998" y="43" class="x">always runs</text>
+<text x="40" y="118" class="h">INPUT</text>
+<text x="330" y="118" class="h">PIPELINE</text>
+<text x="330" y="134" class="x">runs in this order</text>
+<text x="930" y="118" class="h">OUTPUT</text>
+<text x="930" y="134" class="x">written to --out &lt;folder&gt;</text>
+<rect x="40" y="156" width="250" height="112" rx="10" class="file"/>
+<text x="54" y="183" class="t">Your drawing PDFs</text>
+<text x="54" y="204" class="s">architectural vector PDF, or a folder</text>
+<text x="54" y="224" class="s">.dwg is rejected (out of scope)</text>
+<text x="54" y="244" class="s">optional: openCDE JSON sidecar</text>
+<rect x="330" y="156" width="520" height="62" rx="10" class="req"/>
+<circle cx="354" cy="187" r="13" fill="#3b5bdb"/>
+<text x="354" y="192" class="badge" text-anchor="middle">1</text>
+<text x="378" y="182" class="t">Fingerprint and extract</text>
+<text x="378" y="203" class="s2">SHA-256 and ID; pypdf core, optional PyMuPDF; layers, text, vectors</text>
+<text x="836" y="182" class="flag" text-anchor="end">--backend auto|dual|pypdf|pymupdf</text>
+<path d="M590,218 V239" class="ar" marker-end="url(#ah)"/>
+<rect x="330" y="240" width="520" height="62" rx="10" class="req"/>
+<circle cx="354" cy="271" r="13" fill="#3b5bdb"/>
+<text x="354" y="276" class="badge" text-anchor="middle">2</text>
+<text x="378" y="266" class="t">Analyze the sheet</text>
+<text x="378" y="287" class="s2">zones, title block, legend, revisions, rooms, dimensions, grids</text>
+<path d="M590,302 V323" class="ar" marker-end="url(#ah)"/>
+<rect x="330" y="324" width="520" height="62" rx="10" class="req"/>
+<circle cx="354" cy="355" r="13" fill="#3b5bdb"/>
+<text x="354" y="360" class="badge" text-anchor="middle">3</text>
+<text x="378" y="350" class="t">Observe, flag and audit</text>
+<text x="378" y="371" class="s2">values kept as observed; disagreements flagged; hidden layers quarantined</text>
+<text x="836" y="350" class="flag" text-anchor="end">--opencde-meta</text>
+<path d="M590,386 V407" class="ar" marker-end="url(#ah)"/>
+<rect x="330" y="408" width="520" height="62" rx="10" class="req"/>
+<circle cx="354" cy="439" r="13" fill="#3b5bdb"/>
+<text x="354" y="444" class="badge" text-anchor="middle">4</text>
+<text x="378" y="434" class="t">Compare with history</text>
+<text x="378" y="455" class="s2">diff against the previous revision of the same plan, then append</text>
+<text x="836" y="434" class="flag" text-anchor="end">off: --no-history</text>
+<path d="M590,470 V491" class="ar" marker-end="url(#ah)"/>
+<rect x="930" y="408" width="630" height="58" rx="10" class="out"/>
+<text x="944" y="432" class="t">_history/</text>
+<text x="944" y="452" class="s2">revisions.jsonl (append-only) and drawing_history.db (SQLite index)</text>
+<path d="M850,439 H928" class="ar" marker-end="url(#ah)"/>
+<rect x="330" y="492" width="520" height="62" rx="10" class="opt"/>
+<circle cx="354" cy="523" r="13" fill="#748ffc"/>
+<text x="354" y="528" class="badge" text-anchor="middle">5</text>
+<text x="378" y="518" class="t">Review with an LLM</text>
+<text x="378" y="539" class="s2">numbers in the answer that are not on the sheet are flagged</text>
+<text x="836" y="518" class="flag" text-anchor="end">--llm-assist</text>
+<path d="M590,554 V575" class="ar" marker-end="url(#ah)"/>
+<rect x="330" y="576" width="520" height="62" rx="10" class="req"/>
+<circle cx="354" cy="607" r="13" fill="#3b5bdb"/>
+<text x="354" y="612" class="badge" text-anchor="middle">6</text>
+<text x="378" y="602" class="t">Validate and write</text>
+<text x="378" y="623" class="s2">schema check (problems become warnings), then the files</text>
+<text x="836" y="602" class="flag" text-anchor="end">--crops</text>
+<path d="M590,638 V659" class="ar" marker-end="url(#ah)"/>
+<rect x="930" y="576" width="630" height="76" rx="10" class="out"/>
+<text x="944" y="600" class="t">Drawing files</text>
+<text x="944" y="620" class="s2">&lt;slug&gt;.json (vectorpdf.drawing/1), &lt;slug&gt;.md (AI quick-read), &lt;slug&gt;.chunks.jsonl</text>
+<text x="944" y="638" class="s2">assets/*.png zone crops (only with --crops and PyMuPDF)</text>
+<path d="M850,607 H928" class="ar" marker-end="url(#ah)"/>
+<rect x="330" y="660" width="520" height="62" rx="10" class="opt"/>
+<circle cx="354" cy="691" r="13" fill="#748ffc"/>
+<text x="354" y="696" class="badge" text-anchor="middle">7</text>
+<text x="378" y="686" class="t">Build the cross-sheet graph</text>
+<text x="378" y="707" class="s2">links sheets and revisions across the folder</text>
+<text x="836" y="686" class="flag" text-anchor="end">--build-library</text>
+<rect x="930" y="660" width="630" height="76" rx="10" class="outopt"/>
+<text x="944" y="684" class="t">_library/</text>
+<text x="944" y="704" class="s2">catalog.jsonl, nodes.csv, edges.csv</text>
+<text x="944" y="722" class="s2">links: version_of, references_plan, shared_standard, same_opencde_container</text>
+<path d="M850,691 H928" class="ar" marker-end="url(#ah)"/>
+<path d="M290,187 H328" class="ar" marker-end="url(#ah)"/>
+<rect x="40" y="800" width="490" height="176" rx="12" class="req"/>
+<text x="58" y="830" class="tb">Never trust a label</text>
+<text x="58" y="862" class="s">• filename, PDF /Info and title-block values are kept side by side</text>
+<text x="58" y="886" class="s">• disagreements are flagged, never overwritten</text>
+<text x="58" y="910" class="s">• text on switched-off layers or off the sheet is quarantined</text>
+<text x="58" y="934" class="s">• outlined CAD text is flagged when PyMuPDF is installed</text>
+<rect x="555" y="800" width="490" height="176" rx="12" class="rule"/>
+<text x="573" y="830" class="tb">Privacy and network</text>
+<text x="573" y="862" class="s">• conversion, history, diff and library make no network calls</text>
+<text x="573" y="886" class="s">• --llm-assist sends first-page data to the server you name:</text>
+<text x="587" y="910" class="s">default is local LM Studio; a remote server means data leaves</text>
+<text x="573" y="934" class="s">• openCDE client: GET only, tokens from environment variables</text>
+<text x="573" y="958" class="s">• title blocks can hold names: check outputs before sharing</text>
+<rect x="1070" y="800" width="490" height="176" rx="12" class="plan"/>
+<text x="1088" y="830" class="tb">In the haparchida series</text>
+<text x="1544" y="830" class="x" text-anchor="end">planned</text>
+<text x="1088" y="862" class="s">• works on its own today</text>
+<text x="1088" y="886" class="s">• planned: write a card file per drawing with revision, level</text>
+<text x="1102" y="910" class="s">and rooms, and read a project registry back (--context),</text>
+<text x="1102" y="934" class="s">both through the haparchida-aec-orchestrator hub</text>
+<text x="1088" y="958" class="s">• the hub is not released yet</text>
+<text x="40" y="1010" class="x">diff: vectorpdf-json diff A.pdf B.pdf compares two files directly and leaves the history alone. PyMuPDF (AGPL-3.0, optional) is installed by you; the core uses pypdf.</text>
+</svg>
