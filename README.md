@@ -1,5 +1,7 @@
 # `haparchida-vectorpdf-json`
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24952017.svg)](https://doi.org/10.5281/zenodo.24952017)
+
 An **Apache-2.0**, local-first Python converter that transforms **architectural vector drawing PDFs** into **AI-readable JSON, English Markdown briefings, and cumulative chronological revision history**.
 
 > **Status: version 0.1.0 (early release).** Developed with AI assistance (human-directed architecture, domain rules, and multi-backend verification on real architectural vector PDFs). It passes 17 automated tests on synthetic drawing PDFs with Python 3.13 on macOS. Windows and Linux have not been tested yet. Licensed under **Apache-2.0** (see [LICENSE](./LICENSE) and [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)).  
@@ -150,6 +152,6 @@ The core runtime dependency is `pypdf` (`BSD-3-Clause`). PyMuPDF (`AGPL-3.0-or-l
 
 ## Citation, Security & Contributing
 
-- **Citation:** use GitHub's **Cite this repository** button (based on [`CITATION.cff`](CITATION.cff)).
+- **Citation:** use GitHub's **Cite this repository** button (based on [`CITATION.cff`](CITATION.cff)). Archived on Zenodo: DOI [10.5281/zenodo.24952017](https://doi.org/10.5281/zenodo.24952017) (all versions; it resolves to the latest).
 - **Security & privacy reporting:** see [`SECURITY.md`](SECURITY.md).
 - **Issues & contributions:** bug reports and pull requests are welcome through GitHub Issues. Please never attach confidential construction drawings; reproduce the problem with a synthetic drawing (see `tests/fixtures/make_synthetic_plans.py`) or a public one. Run `python3 -m unittest discover -s tests` before opening a pull request.

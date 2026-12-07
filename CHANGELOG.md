@@ -2,6 +2,14 @@
 
 All notable changes to `haparchida-vectorpdf-json` are documented in this file.
 
+## Unreleased
+
+### Added
+- Zenodo DOI `10.5281/zenodo.24952017` (all versions) in `CITATION.cff` and as a badge in the README. Version 0.1.0 has the DOI `10.5281/zenodo.24952018`.
+
+### Fixed
+- Replaced `LICENSE` with the verbatim official Apache License 2.0 text so GitHub detects `Apache-2.0` cleanly.
+
 ## 0.1.0 (2026-12-07)
 
 First public release. It passes 17 automated tests on synthetic drawing PDFs with Python 3.13 on macOS, and was evaluated locally on the external open-access PDFs listed in `benchmarks/BENCHMARKS.md` (not included in this repository). It has not been tested on Windows or Linux yet.
