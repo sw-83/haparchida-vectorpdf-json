@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Phase 5 & Phase 6 unit tests: openCDE adapter, _library/ graph, LLM guard, MCP tools."""
+"""Unit tests: openCDE adapter, _library/ graph, LLM guard, MCP tools."""
 
 from __future__ import annotations
 

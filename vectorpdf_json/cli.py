@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""English-default CLI for haparchida-vectorpdf-json (Phase 1 draft)."""
+"""English-default CLI for haparchida-vectorpdf-json."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from .cde_adapters import load_opencde_sidecar
 from .converter import convert_pdf, diff_pdfs
 from .history import list_history
 from .library import build_library
-from .mcp_server import run_mcp_stdio
+from .mcp_server import McpUnavailableError, run_mcp_stdio
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -64,7 +64,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_conv.add_argument(
         "--llm-assist",
         action="store_true",
-        help="Request opt-in local/cloud OpenAI-compatible LLM review with anti-hallucination guard.",
+        help="Request opt-in loopback-only local OpenAI-compatible LLM review with anti-hallucination guard.",
     )
     p_conv.add_argument(
         "--llm-url",
@@ -83,6 +83,18 @@ def _build_parser() -> argparse.ArgumentParser:
         type=str,
         default="VECTORPDF_LLM_API_KEY",
         help="Environment variable holding optional API key for --llm-assist.",
+    )
+    p_conv.add_argument(
+        "--generated-at",
+        type=str,
+        default=None,
+        help="Fixed RFC 3339 timestamp for deterministic output (falls back to SOURCE_DATE_EPOCH).",
+    )
+    p_conv.add_argument(
+        "--context",
+        type=Path,
+        default=None,
+        help="Optional haparchida.registry/1 file for non-destructive cross-tool context fills & checks.",
     )
 
     p_hist = sub.add_parser("history", help="Inspect accumulated chronological drawing history.")
@@ -151,6 +163,8 @@ def main(argv: list[str] | None = None) -> int:
                     export_crops=args.crops,
                     open_cde_metadata=cde_meta,
                     llm_assist_config=llm_cfg,
+                    generated_at=args.generated_at,
+                    context_path=args.context,
                 )
             except (FileNotFoundError, ValueError) as exc:
                 print(f"[ERROR] {pdf}: {exc}", file=sys.stderr)
@@ -192,7 +206,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "mcp":
-        run_mcp_stdio(args.out, args.history_dir)
+        try:
+            run_mcp_stdio(args.out, args.history_dir)
+        except McpUnavailableError as exc:
+            # One clear line instead of a traceback when the optional SDK is missing/wrong.
+            print(f"[ERROR] {exc}", file=sys.stderr)
+            return 1
         return 0
 
     return 1

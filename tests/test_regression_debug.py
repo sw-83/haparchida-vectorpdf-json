@@ -64,6 +64,28 @@ class TestRegressionDebug(unittest.TestCase):
         self.assertIn("PROJECT XYZ STRUCTURAL", tb_texts)
         self.assertEqual([s.text for s in zones.spans_by_zone["drawing_body"]], ["BEDROOM 1"])
 
+    def test_shared_title_layer_keeps_revision_rows_out_of_rooms(self) -> None:
+        # One annotation layer (G-ANNO-TITLE) holds title block, legend and revision history, as many CAD exports do.
+        # A revision row that names a room ("Living room A102 enlarged") must not become a room stamp.
+        title_layer = "G-ANNO-TITLE"
+        spans = [
+            TextSpan(text="Room A102 Living Room NRF 32.50 m2", bbox_norm=[0.10, 0.80, 0.25, 0.81], bbox_pt=[0, 0, 0, 0],
+                     ocg_layer="A-ROOM-STAMP"),
+            TextSpan(text="LEGEND", bbox_norm=[0.72, 0.42, 0.76, 0.43], bbox_pt=[0, 0, 0, 0], ocg_layer=title_layer),
+            TextSpan(text="NRF = Net room floor area", bbox_norm=[0.72, 0.48, 0.80, 0.49], bbox_pt=[0, 0, 0, 0], ocg_layer=title_layer),
+            TextSpan(text="REVISION HISTORY", bbox_norm=[0.72, 0.56, 0.80, 0.57], bbox_pt=[0, 0, 0, 0], ocg_layer=title_layer),
+            TextSpan(text="Rev P02 | 2026-11-02 | DT | Living room A102 enlarged", bbox_norm=[0.72, 0.58, 0.81, 0.59],
+                     bbox_pt=[0, 0, 0, 0], ocg_layer=title_layer),
+            TextSpan(text="TITLE BLOCK", bbox_norm=[0.72, 0.70, 0.78, 0.71], bbox_pt=[0, 0, 0, 0], ocg_layer=title_layer),
+            TextSpan(text="Drawing No: DUP-ARC-ZZ-01-DR-A-0101", bbox_norm=[0.72, 0.72, 0.85, 0.73], bbox_pt=[0, 0, 0, 0],
+                     ocg_layer=title_layer),
+        ]
+        zones = segment_sheet_zones(spans)
+        self.assertIn("Rev P02 | 2026-11-02 | DT | Living room A102 enlarged",
+                      [s.text for s in zones.spans_by_zone["revision_table"]])
+        self.assertEqual([s.text for s in zones.spans_by_zone["drawing_body"]], ["Room A102 Living Room NRF 32.50 m2"])
+        self.assertIn("Drawing No: DUP-ARC-ZZ-01-DR-A-0101", [s.text for s in zones.spans_by_zone["title_block"]])
+
     def test_library_references_plan_uses_delimiter_boundaries(self) -> None:
         lib_dir = self.tmp / "lib_boundary"
         lib_dir.mkdir(parents=True, exist_ok=True)

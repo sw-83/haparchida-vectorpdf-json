@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Phase 6 Read-Only MCP Server (Modular Reference Architecture, Heimig-Elschner et al. 2026).
+"""Read-only MCP server.
 
 Exposes strictly read-only agentic discovery and querying tools over converted
 `vectorpdf.drawing/1` JSON records and `_history/drawing_history.db`:
@@ -135,13 +135,20 @@ def tool_diff_revisions(output_dir: Path, from_doc_id: str, to_doc_id: str) -> d
     return asdict(comp)
 
 
+class McpUnavailableError(RuntimeError):
+    """The optional `mcp` SDK is missing or is a version without `mcp.server.fastmcp`."""
+
+
 def run_mcp_stdio(output_dir: Path, history_dir: Path) -> None:
-    """Launch read-only stdio MCP server (requires optional `mcp` package)."""
+    """Launch read-only stdio MCP server (requires optional `mcp` package, 1.x)."""
     try:
         from mcp.server.fastmcp import FastMCP
     except ImportError as exc:
-        raise RuntimeError(
-            "Optional 'mcp' SDK is required to run the stdio MCP server. Install via `pip install mcp`."
+        # mcp 2.x removed mcp.server.fastmcp, so a 2.x install lands here too.
+        raise McpUnavailableError(
+            "the stdio MCP server needs the optional 'mcp' SDK 1.x "
+            "(mcp.server.fastmcp not found); install it with: "
+            "pip install \"haparchida-vectorpdf-json[mcp]\"  (or: pip install \"mcp>=1.20.0,<2\")"
         ) from exc
 
     mcp = FastMCP("haparchida-vectorpdf-json")

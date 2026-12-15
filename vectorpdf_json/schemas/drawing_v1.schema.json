@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/sw-83/haparchida-vectorpdf-json/schemas/drawing_v1.schema.json",
+  "$id": "https://raw.githubusercontent.com/sw-83/haparchida-vectorpdf-json/main/vectorpdf_json/schemas/drawing_v1.schema.json",
   "title": "haparchida-vectorpdf-json Canonical Drawing Record (v1)",
   "type": "object",
   "required": [

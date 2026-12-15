@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Read-only buildingSMART openCDE Documents API adapter (QOC-4).
+"""Read-only buildingSMART openCDE Documents API adapter.
 
 Scoped exclusively to the buildingSMART openCDE Documents API standard.
 Vendor-specific proprietary CDE APIs are intentionally out of scope.

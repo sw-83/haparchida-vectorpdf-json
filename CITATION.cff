@@ -1,24 +1,21 @@
 cff-version: 1.2.0
 message: "If you use this software in research or AEC automation workflows, please cite it using the metadata below."
-title: "haparchida-vectorpdf-json: Semantic Architectural Vector-PDF Converter & Chronological Change Tracker for AI Agents"
+title: "haparchida-vectorpdf-json: Architectural Vector-PDF to JSON Converter"
 type: software
-version: "0.1.0"
-date-released: "2026-12-07"
+version: "0.2.0"
+date-released: "2026-12-15"
 license: "Apache-2.0"
 doi: "10.5281/zenodo.24952017"
 identifiers:
   - type: doi
     value: "10.5281/zenodo.24952017"
     description: "Concept DOI: all versions, resolves to the latest version."
-  - type: doi
-    value: "10.5281/zenodo.24952018"
-    description: "Versioned DOI for version 0.1.0."
 authors:
   - family-names: "Won"
     given-names: "Sunnam"
     orcid: "https://orcid.org/0009-0003-9021-196X"
     alias: "sw-83"
-abstract: "A local command-line converter that turns architectural vector-drawing PDFs into AI-readable JSON (vectorpdf.drawing/1), English Markdown briefings and RAG chunks. A pypdf core reads CAD layers (PDF optional content groups), text and vector primitives; an optional user-installed PyMuPDF backend adds fast geometry and image crops. It divides the sheet into zones and parses the title block (DIN EN ISO 7200 / ISO 19650), the legend (DIN 1356), the revision index and revision clouds, and drawing entities such as rooms, dimensions, elevations and grid axes. Filename, PDF metadata and sheet values are kept as observed, and disagreements are flagged instead of overwritten; text on hidden layers is quarantined. An append-only revision history with a SQLite index and an entity-level diff track changes between revisions. It also builds a cross-sheet graph, reads buildingSMART openCDE metadata, offers an opt-in LLM review with a numeric check, and has a read-only MCP server."
+abstract: "A local command-line converter that turns architectural vector-drawing PDFs into AI-readable JSON (vectorpdf.drawing/1), English Markdown briefings and RAG chunks. A pypdf core reads CAD layers (PDF optional content groups), text and vector primitives; an optional user-installed PyMuPDF backend adds fast geometry and image crops. It divides the sheet into zones and parses the title block (DIN EN ISO 7200 / ISO 19650), the legend (DIN 1356), the revision index and revision clouds, and drawing entities such as rooms, dimensions, elevations and grid axes. Filename, PDF metadata and sheet values are kept as observed, and disagreements are flagged instead of overwritten; text on hidden layers is quarantined. An append-only revision history with a SQLite index and an entity-level diff track changes between revisions. It also builds a cross-sheet graph, reads buildingSMART openCDE metadata, writes a haparchida.card/1 card for haparchida-aec-orchestrator, offers an opt-in review by a local LLM with a numeric check, and has a read-only MCP server."
 keywords:
   - "architectural drawings"
   - "vector PDF"

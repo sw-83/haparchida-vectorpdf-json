@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Phase 6 Opt-in Local/Cloud LLM-Assisted Readability & Anti-Hallucination Guard.
+"""Opt-in Loopback-Only Local LLM-Assisted Readability & Anti-Hallucination Guard.
 
-Supports any OpenAI-compatible chat completions endpoint:
+Supports any loopback-only OpenAI-compatible chat completions endpoint:
   - Local: LM Studio (`http://127.0.0.1:1234/v1`) or Ollama (`http://127.0.0.1:11434/v1`)
-  - Cloud: Any OpenAI-compatible API with key read strictly from an env var
+  - Refuses non-loopback hosts and remote HTTP redirects to prevent silent cloud egress.
 
 Core safety guard (`verify_llm_response`):
 Any numeric dimension or area cited by the LLM is cross-checked against the
@@ -13,13 +13,47 @@ LLMs can never silently hallucinate architectural dimensions.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
+import socket
+import urllib.parse
 import urllib.request
 from typing import Any
 
 from .models import DrawingDocument
+
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _resolves_to_loopback(host: str) -> bool:
+    """True only if every address the system returns for `host` is loopback (the hosts file can remap localhost)."""
+    try:
+        infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+        return bool(infos) and all(ipaddress.ip_address(info[4][0]).is_loopback for info in infos)
+    except (OSError, ValueError):  # not resolvable, or not a readable IP address
+        return False
+
+
+def ensure_loopback_url(base_url: str) -> str:
+    """Validate that `base_url` targets loopback only (`127.0.0.1`, `::1`, or `localhost`)."""
+    parsed = urllib.parse.urlparse(base_url)
+    host = (parsed.hostname or "").lower()
+    # Name check first, so other host names are refused without a DNS lookup.
+    if parsed.scheme not in ("http", "https") or host not in _LOOPBACK_HOSTS or not _resolves_to_loopback(host):
+        raise ValueError(
+            f"Refusing non-loopback LLM endpoint {base_url!r}: local loopback (127.0.0.1 / ::1 / localhost) is required."
+        )
+    return base_url
+
+
+class _LoopbackRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Block HTTP redirects that leave loopback."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        ensure_loopback_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 _NUM_RE = re.compile(r"\b\d+(?:[.,]\d+)?(?:\s*(?:m²|m2|m|cm|mm|'|\"|ft))?\b")
@@ -80,7 +114,8 @@ def request_llm_summary(
     api_key_env: str | None = None,
     timeout_sec: int = 45,
 ) -> dict[str, Any]:
-    """Call an opt-in OpenAI-compatible local or cloud LLM endpoint and guard its output."""
+    """Call an opt-in loopback-only OpenAI-compatible local LLM endpoint and guard its output."""
+    ensure_loopback_url(base_url)
     payload_data = build_llm_review_payload(doc)
     body = {
         "model": model,
@@ -114,10 +149,20 @@ def request_llm_summary(
         headers=headers,
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        _LoopbackRedirectHandler(),
+    )
+    with opener.open(req, timeout=timeout_sec) as resp:
         raw = json.loads(resp.read().decode("utf-8"))
 
-    content = raw["choices"][0]["message"]["content"]
+    choices = raw.get("choices") if isinstance(raw, dict) else None
+    if not isinstance(choices, list) or not choices:
+        raise ValueError("Local LLM response contained no choices")
+    msg = choices[0].get("message") if isinstance(choices[0], dict) else None
+    content = msg.get("content") if isinstance(msg, dict) else None
+    if not isinstance(content, str):
+        raise ValueError("Local LLM response contained no string message content")
     guard = verify_llm_response(content, doc)
     return {
         "source": "llm_assist",

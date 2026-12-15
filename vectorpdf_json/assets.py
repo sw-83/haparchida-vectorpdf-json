@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Phase 3 high-DPI visual zone cropper (optional pymupdf backend).
+"""High-DPI visual zone cropper (optional pymupdf backend).
 
 Exports crisp cropped PNG anchors for `title_block`, `legend`, `revision_table`,
 and `revision_clouds` so local/cloud VLMs or humans can inspect ambiguous zones

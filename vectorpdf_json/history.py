@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Zero-infrastructure cumulative chronological drawing history store (QOC-3 + Phase 4).
+"""Zero-infrastructure cumulative chronological drawing history store.
 
 Stores every converted drawing snapshot in:
   - `<history_dir>/revisions.jsonl` (append-only, human-auditable source of truth)
@@ -38,7 +38,7 @@ def _init_db(db_path: Path) -> sqlite3.Connection:
         )
         """
     )
-    # Migrate older Phase 1 DBs cleanly if semantic_snapshot_json column is missing
+    # Migrate older databases cleanly if semantic_snapshot_json column is missing
     cols = {row[1] for row in conn.execute("PRAGMA table_info(snapshots)").fetchall()}
     if "semantic_snapshot_json" not in cols:
         conn.execute("ALTER TABLE snapshots ADD COLUMN semantic_snapshot_json TEXT DEFAULT '{}'")
@@ -74,12 +74,13 @@ def compare_and_record_history(
             (doc.logical_plan_candidate,),
         ).fetchall()
 
-        # Find latest prior snapshot with a different sha256
-        prior = None
-        for row in reversed(rows):
-            if row[1] != doc.sha256:
-                prior = row
-                break
+        # Only snapshots recorded before this sha256 was first recorded count as "prior".
+        # A rerun of an older revision (e.g. RevB after RevC) must not be compared with a
+        # newer one, and an identical rerun must report the same count as the first run.
+        already_exists = any(r[1] == doc.sha256 for r in rows)
+        first_idx = next((i for i, r in enumerate(rows) if r[1] == doc.sha256), len(rows))
+        earlier_rows = rows[:first_idx]
+        prior = earlier_rows[-1] if earlier_rows else None
 
         if prior is not None:
             p_doc_id, p_sha, p_fn, p_ts, p_revs_j, p_scales_j, p_ocgs_j, p_txt_j, p_sem_j = prior
@@ -96,13 +97,13 @@ def compare_and_record_history(
             comp = compute_snapshot_diff(
                 prev_snap,
                 curr_snap,
-                prior_snapshot_count=len(rows),
+                prior_snapshot_count=len(earlier_rows),
                 history_enabled=True,
             )
-        elif rows:
+        elif already_exists:
             comp = ChronologicalComparison(
                 history_enabled=True,
-                prior_snapshot_count=len(rows),
+                prior_snapshot_count=0,
                 notes=["Identical SHA-256 already recorded in history; no duplicate snapshot appended."],
             )
             return comp
@@ -113,7 +114,6 @@ def compare_and_record_history(
                 notes=["First recorded snapshot for this logical plan candidate; future conversions will diff against this baseline."],
             )
 
-        already_exists = any(r[1] == doc.sha256 for r in rows)
         if not already_exists:
             record = {
                 "doc_id": doc.doc_id,

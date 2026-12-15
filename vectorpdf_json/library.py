@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Phase 5 Cross-Sheet Data Linkage (`_library/`) compatible with `haparchida-pdf-markdown`.
+"""Cross-Sheet Data Linkage (`_library/`) compatible with `haparchida-pdf-markdown`.
 
 Scans a folder of converted `*.json` (`vectorpdf.drawing/1`) records and emits:
   - `_library/catalog.jsonl`

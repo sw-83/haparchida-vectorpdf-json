@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Phase 3 & Phase 4 unit tests: schema validation, zone crops, audit, entity-level diffs."""
+"""Unit tests: schema validation, zone crops, audit, entity-level diffs."""
 
 from __future__ import annotations
 
@@ -72,7 +72,7 @@ class TestPhase3And4(unittest.TestCase):
         undoc_vals = [u["value"] for u in comp.undocumented_changes]
         self.assertIn("3.55 m", undoc_vals)
 
-        # Markdown renders the Phase 4 diff sections
+        # Markdown renders the diff sections
         md = written_c["markdown"].read_text(encoding="utf-8")
         self.assertIn("Room Schedule Changes", md)
         self.assertIn("Plankopf-vs-Reality Consistency Audit", md)

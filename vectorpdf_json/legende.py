@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Phase 2 Legende / Legend & Symbol Dictionary extractor (DIN 1356 aware).
+"""Legende / Legend & Symbol Dictionary extractor (DIN 1356 aware).
 
 Extracts symbol, hatch, color, and abbreviation definitions from the legend zone
 and cross-checks active usage counts in the drawing body.
@@ -50,6 +50,8 @@ def parse_legende(
     legend_spans: list[TextSpan],
     drawing_body_spans: list[TextSpan],
     vector_summary: VectorStyleSummary,
+    *,
+    page_number: int = 1,
 ) -> list[dict[str, Any]]:
     """Build a structured sheet legend dictionary from observed legend spans."""
     body_text = "\n".join(s.text for s in drawing_body_spans)
@@ -75,7 +77,7 @@ def parse_legende(
 
         entries.append(
             {
-                "id": f"leg-{len(entries) + 1}",
+                "id": f"p{page_number}-leg-{len(entries) + 1}",
                 "symbol_key": symbol_key,
                 "meaning": meaning,
                 "matched_vector_color_hex": color_hex,

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Phase 3 deterministic quality & confidence auditor.
+"""Deterministic quality & confidence auditor.
 
 Computes transparent, non-overestimating confidence scores and `audit_status`
 so downstream AI agents know which fields are deterministically verified and

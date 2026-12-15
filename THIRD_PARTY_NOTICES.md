@@ -22,3 +22,7 @@ No third-party benchmark PDFs are distributed in this repository. External open-
 - **`jasoncobra3/Floorplan-Dimractor`** — Open-source floorplan vector PDF samples evaluated locally; Author: jasoncobra3; URL: `https://github.com/jasoncobra3/Floorplan-Dimractor`; License: `MIT` (public repository reference).
 - **Zenodo Record `21908146`** — *Emergent Architectural Drawing Literacy in General-Purpose GPT Systems* (evaluated locally as a raster-only negative test); URL: `https://doi.org/10.5281/zenodo.21908146`; License: `CC-BY-4.0`.
 - **Library of Congress HABS / HAER Collection** — Historic American Buildings Survey & Engineering Record measured architectural drawings; URL: `https://www.loc.gov/collections/historic-american-buildings-survey-engineering-record-landscape-survey/`; License: `CC0-1.0` (US Federal Public Domain).
+
+Open dataset used for the recorded test run in `docs/test-results.md` (not included in this repository):
+
+- **Duplex Apartment** — Attribution: BSI (2020) "Duplex Apartment Test Files," buildingSMART International. URL: `https://github.com/buildingsmart-community/Community-Sample-Test-Files`; License: `CC-BY-4.0`. Changes made: vector plan sheets were drawn from its architecture model for the test; the sheets are not included either.

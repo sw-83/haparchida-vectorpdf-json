@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Phase 1 unit & integration tests for haparchida-vectorpdf-json."""
+"""Unit & integration tests for haparchida-vectorpdf-json."""
 
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Phase 2 unit & integration tests (zoning, Plankopf, Legende, revisions, entities)."""
+"""Unit & integration tests (zoning, Plankopf, Legende, revisions, entities)."""
 
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ class TestPhase2Analyzers(unittest.TestCase):
         self.assertIn("C", ent["grid_axes"])
         self.assertGreaterEqual(len(ent["general_notes"]), 1)
 
-        # 6. Markdown contains all Phase 2 sections
+        # 6. Markdown contains all sections
         md = written["markdown"].read_text(encoding="utf-8")
         self.assertIn("Plankopf / Title Block", md)
         self.assertIn("Legend / Symbol Dictionary", md)

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Core data models for haparchida-vectorpdf-json (Phase 1 draft).
+"""Core data models for haparchida-vectorpdf-json.
 
 Design principle: never blindly trust filenames or title-block text. Always record
 all observed raw values with explicit source attribution, flag discrepancies,
@@ -147,6 +147,19 @@ class DrawingDocument:
     chronological_comparison: ChronologicalComparison
     pages: list[PageRecord] = field(default_factory=list)
     llm_review: dict[str, Any] | None = None
+    producer: dict[str, Any] = field(default_factory=dict)
+    source: dict[str, Any] = field(default_factory=dict)
+    context_fills: list[dict[str, Any]] = field(default_factory=list)
+    cross_checks: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        data = asdict(self)
+        for page in data.get("pages") or []:
+            if isinstance(page, dict):
+                page["title_block"] = page.get("plankopf", {})
+                page["legend"] = page.get("legende", [])
+        if not data.get("context_fills"):
+            data.pop("context_fills", None)
+        if not data.get("cross_checks"):
+            data.pop("cross_checks", None)
+        return data

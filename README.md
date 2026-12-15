@@ -1,30 +1,110 @@
-# `haparchida-vectorpdf-json`
+# haparchida-vectorpdf-json
+
+Turns architectural vector drawing PDFs (plans, sections, details) into AI-readable JSON and short English Markdown briefings, reading the title block, legend, rooms and revisions from the vectors and text instead of from an image, and keeps a history of every revision.
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24952017.svg)](https://doi.org/10.5281/zenodo.24952017)
 
-An **Apache-2.0**, local-first Python converter that transforms **architectural vector drawing PDFs** into **AI-readable JSON, English Markdown briefings, and cumulative chronological revision history**.
-
-> **Status: version 0.1.0 (early release).** Developed with AI assistance (human-directed architecture, domain rules, and multi-backend verification on real architectural vector PDFs). It passes 17 automated tests on synthetic drawing PDFs with Python 3.13 on macOS. Windows and Linux have not been tested yet. Licensed under **Apache-2.0** (see [LICENSE](./LICENSE) and [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)).  
-> Default output language is **English**, with bilingual EN/DE keyword recognition for `Plankopf` (title block), `Legende` (symbol key), and `Änderungsindex` (revision history).
+> **Status: version 0.2.0 (early release).** Developed with AI assistance (human-directed architecture, domain rules, and multi-backend verification on real architectural vector PDFs). It has 53 automated tests on synthetic drawing PDFs (including European multilingual title blocks, stacked room stamps, columnar revision tables and OCG boundary checks) with Python 3.13 on macOS. Windows and Linux have not been tested yet. Licensed under **Apache-2.0** (see [LICENSE](./LICENSE) and [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)).    
+> Default output language is **English**, with multilingual European keyword recognition (EN/DE/FR/NL/IT/ES) for title blocks (`Plankopf`/`Cartouche`/`Stempel`), legends (`Legende`/`Légende`/`Renvooi`), revision tables (`Änderungsindex`), area standards (`DIN 277`, `ISO 9836`, `IPMS`, `RICS`, `NEN 2580`, `SIA 416`, `FR SDP/SU`) and vertical datums (`NHN`, `NAP`, `NGF`, `ODN`, `m ü. M.`).
 
 ---
 
 ## Overview
 
-A one-page picture of how it works ([SVG](docs/overview.svg), [PNG](docs/overview.png)) and flowcharts of the steps are in [docs/how-it-works.md](docs/how-it-works.md).
+### What it does
 
-Architectural and engineering drawings exported from CAD/BIM authoring tools (Archicad, Revit, AutoCAD, Allplan) contain tens of thousands of raw vector strokes that overwhelm LLM context windows when dumped verbatim, while full-sheet image rasterization causes Vision-Language Models (VLMs) to hallucinate dimensions.
+- **Reads the drawing, not a picture of it:** CAD layers, text with its position, dimensions, grids and room stamps come straight from the PDF's vectors, so numbers are not guessed.
+- **Reads the sheet parts:** margin-constrained title block (`Plankopf`/`Cartouche`/`Stempel`, picking the latest revision and date with field-level `confidence`), legend (`Legende`/`Légende`/`Renvooi`), single-line and columnar revision tables (`Änderungsindex`), stacked multi-line room stamps and revision clouds across EN/DE/FR/NL/IT/ES drawings.
+- **Never trusts a label blindly:** the file name, the PDF properties and the title block are kept side by side; when they disagree (for example revision C in the file name, B on the sheet), the drawing is flagged and nothing is overwritten.
+- **Keeps a revision history** across conversions and compares revisions: rooms added or removed, area changes, and changes that the revision table does not mention.
+- **Builds a cross-sheet catalog** of all drawings and their references, and serves everything to AI assistants through an optional read-only MCP server.
+- **Hides what is switched off:** content on hidden CAD layers or outside the sheet is kept apart, never mixed into the answer.
 
-`haparchida-vectorpdf-json` bridges this gap as the dedicated vector-drawing companion to `haparchida-pdf-markdown`:
-1. **Summarize & Analyze for AI:** Emits an executive **AI Quick-Read Markdown Briefing** (`<slug>.md`) alongside a validated **Canonical JSON** record (`vectorpdf.drawing/1`), **RAG chunks** (`<slug>.chunks.jsonl`), and optional high-DPI zone crops (`assets/`).
-2. **Dual-Backend Adapter (Apache-2.0 Core):** Combines a zero-copyleft `pypdf` core backend (`/OCProperties` CAD layers, `/ToUnicode` CMap decoding, co-linear glyph merging, vector primitive summaries) with an optional user-installed `pymupdf` plugin (C-speed geometry, `get_texttrace()` outlined-text auditing, and PNG zone crops).
-3. **Epistemic Discipline (Never Blindly Trust Labels):** Records raw filenames, PDF `/Info`, and on-sheet `Plankopf` values as-is with source provenance, flags human naming/revision discrepancies without silently overwriting them, and quarantines switched-off (`/OFF`) OCG layers.
-4. **Zero-Infrastructure Chronological History & openCDE:** Accumulates an append-only `_history/revisions.jsonl` ledger + local SQLite index (`_history/drawing_history.db`) across drawing versions, computes deterministic `Rev N-1 → Rev N` entity diffs (including room area deltas and Plankopf-vs-reality consistency checks), and supports **buildingSMART openCDE Documents API** metadata.
+### When to use it
 
-### Scope & Explicit Non-Goals
-- **`.dwg` to JSON conversion is excluded** — `.dwg` is an authoring format, not a standardized version-controlled archival drawing document.
-- **Proprietary vendor CDE APIs** outside the **buildingSMART openCDE Documents API** standard are out of scope.
-- **Prose, specification, and report PDFs** are handled by `haparchida-pdf-markdown`.
+| You have or want | Use |
+|---|---|
+| Vector PDFs exported from Archicad, Revit, AutoCAD or Allplan | `vectorpdf-json convert …` |
+| To see what changed between two revisions of a plan | `vectorpdf-json diff …`, or `history` for the whole timeline |
+| A catalog of all sheets of a project with their references | `vectorpdf-json library …` or `convert --build-library` |
+| To check title blocks against the CDE register and rooms against the IFC model | `sync` in `haparchida-aec-orchestrator` |
+| Reports, specifications or standards as PDF | `haparchida-pdf-markdown` (it sends vector-drawing pages here) |
+| Scanned drawings or `.dwg` files | not this tool: it reads vectors, which scans do not have; `.dwg` is out of scope |
+
+### Commands, MCP tools and skills
+
+<!-- usage-table:start -->
+| To do this | Command | MCP tool | Agent kit |
+|---|---|---|---|
+| Convert vector PDF drawings (one file or a folder) | `vectorpdf-json convert <pdf-or-folder> --out <dir>` | `list_plans`<br>`get_plan_summary` | `vectorpdf-drawing-conversion` (skill)<br>`vectorpdf-drawing-specialist` (agent) |
+| Use only the Apache-2.0 PDF backend | `vectorpdf-json convert <pdf> --out <dir> --backend pypdf` | — | `vectorpdf-drawing-conversion` (skill) |
+| Read rooms, areas and the legend of a sheet | — | `query_rooms`<br>`query_legend` | `vectorpdf-drawing-specialist` (agent) |
+| Follow a plan through its revisions | `vectorpdf-json history --plan <plan-id>` | `get_revision_timeline` | `vectorpdf-drawing-specialist` (agent) |
+| Compare two revisions of a drawing | `vectorpdf-json diff <old.pdf> <new.pdf>` | `diff_revisions` | `vectorpdf-drawing-specialist` (agent) |
+| Build a cross-sheet catalog of all drawings | `vectorpdf-json library <dir>`<br>`vectorpdf-json convert <folder> --out <dir> --build-library` | — | `vectorpdf-drawing-conversion` (skill) |
+| Add CDE metadata from a JSON sidecar | `vectorpdf-json convert <pdf> --out <dir> --opencde-meta <file>` | — | `vectorpdf-drawing-conversion` (skill) |
+| Let a local AI review the extraction (opt-in) | `vectorpdf-json convert <pdf> --out <dir> --llm-assist --llm-url <url>` | — | `vectorpdf-drawing-conversion` (skill) |
+| Ask an assistant about converted drawings | `vectorpdf-json mcp --out <dir>` | `list_plans` | `vectorpdf-drawing-specialist` (agent) |
+| Feed back the reconciled registry non-destructively (`--context`) or fix timestamps | `vectorpdf-json convert <pdf> --out <dir> --context <registry> --generated-at <iso8601>` | — | `vectorpdf-drawing-conversion` (skill) |
+| Check title blocks against the CDE register and the model | `haparchida-aec-orchestrator sync <project>` | `get_entity` (hub)<br>`get_claims` (hub) | `orchestrator-reconcile` (skill) |
+
+Rows that name `haparchida-aec-orchestrator`, a tool marked "(hub)" or the agent kit use the orchestrator, [`haparchida-aec-orchestrator`](https://github.com/sw-83/haparchida-aec-orchestrator). The agent kit (skills, agents, workflows) lives there and works with any AI assistant.
+<!-- usage-table:end -->
+
+Why vector first, the scope and the full list of output fields: [docs/reference.md](docs/reference.md). A one-page picture ([SVG](docs/overview.svg), [PNG](docs/overview.png)) and flowcharts of the steps are in [docs/how-it-works.md](docs/how-it-works.md). Supported standards, and what was tested: [docs/standards-and-testing.md](docs/standards-and-testing.md).
+
+### The haparchida series
+
+<!-- series-map:start -->
+`haparchida-vectorpdf-json` is part of the six-repository `haparchida` AEC series (with `haparchida-dms_ecm-json` noted as an optional future external repository). They share no code: each one reads its own inputs and writes plain files (including `haparchida.card/1` cards) that the others can read. Solid lines are implemented; dashed lines mark optional future external extensions.
+
+```mermaid
+flowchart LR
+    PDFMD["haparchida-pdf-markdown<br/>reports and standards"]
+    VPDF["haparchida-vectorpdf-json<br/>vector drawings"]
+    IFC["haparchida-ifc-json<br/>IFC models"]
+    OUTLOOK["haparchida-outlook-markdown<br/>e-mails (Outlook macro)"]
+    CDE["haparchida-cde-json<br/>CDE registers"]
+    DMS["haparchida-dms_ecm-json<br/>optional future external repo"]
+    CARDS["native cards<br/>haparchida.card/1"]
+    ADAPTER["hub adapters<br/>PDF / mail / IDS / SHACL"]
+    HUB["haparchida-aec-orchestrator<br/>registry, export, bench, local AI"]
+    CTX("--context feedback<br/>cde, ifc, vectorpdf")
+    PDFMD -- "vector-drawing pages" --> VPDF
+    CDE & IFC & VPDF --> CARDS
+    PDFMD & OUTLOOK --> ADAPTER
+    CARDS --> HUB
+    ADAPTER --> HUB
+    DMS -.-> HUB
+    HUB --> CTX
+    classDef me fill:#dbe4ff,stroke:#3b5bdb,stroke-width:3px
+    classDef dev fill:#f8f9fa,stroke:#868e96,stroke-dasharray:5 5
+    classDef step fill:#ffffff,stroke:#adb5bd
+    class DMS dev
+    class CARDS,ADAPTER,CTX step
+    class VPDF me
+```
+
+How `haparchida-vectorpdf-json` relates to the others:
+
+| With | What flows | State |
+|---|---|---|
+| [`haparchida-cde-json`](https://github.com/sw-83/haparchida-cde-json) | cde-json's `--link-workspace` links each drawing JSON to its container (by SHA-256, plan ID or file name) and compares the title-block status with the matching register revision | experimental (superseded by hub sync) |
+| [`haparchida-pdf-markdown`](https://github.com/sw-83/haparchida-pdf-markdown) | pdf-markdown marks `vector-drawing` pages (`inspect`) and leaves them to vectorpdf-json; both write `_library/catalog.jsonl`, `nodes.csv` and `edges.csv`, with the same `edges.csv` columns | today |
+| [`haparchida-ifc-json`](https://github.com/sw-83/haparchida-ifc-json) | model storeys, elevations and rooms against drawing levels and room stamps, compared in the orchestrator's `sync` | implemented |
+| [`haparchida-aec-orchestrator`](https://github.com/sw-83/haparchida-aec-orchestrator) | vectorpdf-json writes its own `haparchida.card/1` file card (title block, rooms, elevations, area basis) and reads `_orchestrator/registry.json` back with `--context` | implemented |
+<!-- series-map:end -->
+
+#### Series Architecture & 6-Repository Static Analysis Snapshot
+
+[![haparchida AEC Series — Architecture and 6-Repository Static Analysis Snapshot](https://raw.githubusercontent.com/sw-83/haparchida-aec-orchestrator/main/docs_repository_visualisation/series_analysis_snapshot.png)](https://github.com/sw-83/haparchida-aec-orchestrator/tree/main/docs_repository_visualisation)
+
+| Scope | Direct links |
+|---|---|
+| **All 6 repositories** | [`haparchida-aec-orchestrator`](https://github.com/sw-83/haparchida-aec-orchestrator) · [`haparchida-cde-json`](https://github.com/sw-83/haparchida-cde-json) · [`haparchida-ifc-json`](https://github.com/sw-83/haparchida-ifc-json) · [`haparchida-vectorpdf-json`](https://github.com/sw-83/haparchida-vectorpdf-json) · [`haparchida-pdf-markdown`](https://github.com/sw-83/haparchida-pdf-markdown) · [`haparchida-outlook-markdown`](https://github.com/sw-83/haparchida-outlook-markdown) |
+| **Hub main folders** | [`aec_orchestrator/contract/`](https://github.com/sw-83/haparchida-aec-orchestrator/tree/main/aec_orchestrator/contract) · [`aec_orchestrator/sync/`](https://github.com/sw-83/haparchida-aec-orchestrator/tree/main/aec_orchestrator/sync) · [`aec_orchestrator/adapters/`](https://github.com/sw-83/haparchida-aec-orchestrator/tree/main/aec_orchestrator/adapters) · [`aec_orchestrator/agent_kit/`](https://github.com/sw-83/haparchida-aec-orchestrator/tree/main/aec_orchestrator/agent_kit) · [`docs/`](https://github.com/sw-83/haparchida-aec-orchestrator/tree/main/docs) · [`docs_repository_visualisation/`](https://github.com/sw-83/haparchida-aec-orchestrator/tree/main/docs_repository_visualisation) |
+
+For the full interactive offline page (2D Dependency Star Map, 3D Data-Flow Layers L0–L6, and filterable repository diagnosis), download [`haparchida-aec-orchestrator`](https://github.com/sw-83/haparchida-aec-orchestrator) and open `docs_repository_visualisation/index.html` in a browser.
 
 ---
 
@@ -44,6 +124,9 @@ haparchida-vectorpdf-json/
 │   └── BENCHMARKS.md             # Open-access/public-domain benchmark catalog & measured log
 ├── docs/
 │   ├── how-it-works.md           # Flowcharts: steps in order, revision history, backends
+│   ├── standards-and-testing.md  # Supported standards, tested and not tested
+│   ├── test-results.md           # A recorded test run on plan sheets from an open model
+│   ├── reference.md              # Details: design, scope, full output fields
 │   ├── overview.svg              # One-page overview picture (vector)
 │   └── overview.png              # The same overview as a raster image
 ├── vectorpdf_json/
@@ -64,6 +147,10 @@ haparchida-vectorpdf-json/
 │   ├── render.py                 # Canonical JSON, Markdown briefing and RAG chunk writers
 │   ├── assets.py                 # Optional high-DPI zone PNG cropper
 │   ├── llm_assist.py             # Opt-in OpenAI-compatible LLM review + numeric hallucination guard
+│   ├── card_writer.py            # `haparchida.card/1` card for the orchestrator
+│   ├── context.py                # Reads the orchestrator's registry (`--context`)
+│   ├── contract/                 # Pinned copy of the card contract kit (do not edit)
+│   ├── contract_pin.py           # Expected hash of that copy
 │   ├── mcp_server.py             # Read-only MCP server & pure-Python tool handlers
 │   ├── schema_check.py           # Zero-dependency `vectorpdf.drawing/1` validator
 │   ├── cde_adapters/
@@ -81,51 +168,57 @@ haparchida-vectorpdf-json/
 
 ## Data Schema & Output Format
 
-Converting `<drawing>.pdf` writes three primary files (plus optional `assets/*.png` crops and `_library/` graph):
+Converting `<drawing>.pdf` writes:
 
-| Output | Format / Schema | Description |
-| :--- | :--- | :--- |
-| `<slug>.json` | `vectorpdf.drawing/1` (`schemas/drawing_v1.schema.json`) | Full typed record: `observed_metadata` (raw filename, `/Info`, sheet candidates, `discrepancies`), `quality_audit` (`audit_status`, `confidence_scores`, `llm_assistance_hints`), `chronological_comparison` (`room_changes`, `dimension_changes`, `undocumented_changes`), `open_cde`, and per-page `geometry`, `ocg_layers`, `zones`, `plankopf`, `legende`, `revision_history`, `revision_clouds`, `entities`, and quarantined `hidden_content`. |
-| `<slug>.md` | GitHub-Flavored Markdown + YAML frontmatter | Token-efficient English **AI Quick-Read Summary** with anchored tables (`#p1-meta`, `#p1-history`, `#p1-pk`, `#p1-leg`, `#p1-rev`, `#p1-entities`). |
-| `<slug>.chunks.jsonl` | UTF-8 JSON Lines | Section-scoped chunks (`observed_metadata`, `chronological_comparison`, `plankopf`, `legende`, `entities`, `visible_text`) for RAG and agentic search. |
-| `_library/` | `catalog.jsonl`, `nodes.csv`, `edges.csv` | Deterministic cross-sheet graph (`version_of`, `references_plan`, `shared_standard`, `same_opencde_container`). |
-| `_history/` | `revisions.jsonl` + `drawing_history.db` | Cumulative append-only revision ledger and SQLite timeline index. |
+| Output | Content |
+| :--- | :--- |
+| `<slug>.json` | the full record, schema `vectorpdf.drawing/1` ([`drawing_v1.schema.json`](vectorpdf_json/schemas/drawing_v1.schema.json)): observed metadata and discrepancies, quality audit, revision comparison, openCDE metadata, and per page the layers, zones, title block, legend, revisions, entities and hidden content |
+| `<slug>.md` | an English Markdown briefing with YAML front matter and anchored tables |
+| `<slug>.chunks.jsonl` | section-scoped chunks for RAG and search |
+| `<slug>.card.json` | card for `haparchida-aec-orchestrator`, schema `haparchida.card/1`: title block, elevations and rooms with their evidence; local paths are removed |
+| `_library/` | the cross-sheet graph: `catalog.jsonl`, `nodes.csv`, `edges.csv` |
+| `_history/` | the revision ledger `revisions.jsonl` and its SQLite index |
+| `assets/*.png` | optional zone crops (`--crops`) |
+
+Every field is described in [docs/reference.md](docs/reference.md#output-files-and-fields).
 
 ---
 
 ## Quickstart & Usage
 
+**Install** (Python 3.10+, core dependency `pypdf`; optional extras `.[pymupdf]` (AGPL-3.0, see [License & Attribution](#license--attribution)), `.[crops]`, `.[mcp]`, `.[dev]`):
+
 ```bash
-# Install core package (Apache-2.0 compatible, requires Python >= 3.10 and pypdf)
 pip install -e .
-# Optional extras: .[pymupdf] (AGPL-3.0, see License & Attribution), .[crops], .[mcp], .[dev]
+```
 
-# Convert a single vector PDF or directory of PDFs (uses dual backend if pymupdf is installed, else pypdf)
-python3 -m vectorpdf_json convert path/to/drawings/ --out _output --history-dir _history --build-library
+**Convert** one drawing or a folder (`python3 -m vectorpdf_json` works the same as `vectorpdf-json`):
 
-# Force pure Apache-2.0 pypdf core backend
-python3 -m vectorpdf_json convert drawing.pdf --out _output --backend pypdf
+```bash
+vectorpdf-json convert path/to/drawings/ --out _output --history-dir _history --build-library
+vectorpdf-json convert drawing.pdf --out _output --backend pypdf                          # only the Apache-2.0 backend
+vectorpdf-json convert drawing.pdf --out _output --opencde-meta path/to/opencde_meta.json # CDE metadata from a sidecar
+vectorpdf-json convert drawing.pdf --out _output --llm-assist --llm-model <model-id>      # opt-in review by a model on this computer
+vectorpdf-json convert drawing.pdf --out _output --context path/to/project/_orchestrator/registry.json   # add what other sources know
+```
 
-# Attach openCDE metadata from a local JSON sidecar
-python3 -m vectorpdf_json convert drawing.pdf --out _output --opencde-meta path/to/opencde_meta.json
+`--generated-at <time>` or the environment variable `SOURCE_DATE_EPOCH` fixes the timestamp, so two runs on the same drawing give the same output.
 
-# Opt-in LLM review (default server: local LM Studio at http://127.0.0.1:1234/v1)
-python3 -m vectorpdf_json convert drawing.pdf --out _output --llm-assist --llm-model <model-id>
+**Compare revisions and read the history:**
 
-# Compare two drawing revisions directly
-python3 -m vectorpdf_json diff Plan_RevB.pdf Plan_RevC.pdf
+```bash
+vectorpdf-json diff Plan_RevB.pdf Plan_RevC.pdf
+vectorpdf-json history --history-dir _history
+```
 
-# Query accumulated chronological revision history
-python3 -m vectorpdf_json history --history-dir _history
+**Serve the drawings to an AI assistant** (needs `.[mcp]`), and run the tests:
 
-# Run read-only stdio MCP server over converted drawings & history (needs .[mcp])
-python3 -m vectorpdf_json mcp --out _output --history-dir _history
-
-# Run full offline unit & regression test suite
+```bash
+vectorpdf-json mcp --out _output --history-dir _history
 python3 -m unittest discover -s tests -v
 ```
 
-The installed command `vectorpdf-json` is the same as `python3 -m vectorpdf_json`; `vectorpdf-json convert --help` lists all options.
+`vectorpdf-json convert --help` lists all options.
 
 ---
 
@@ -135,10 +228,11 @@ The installed command `vectorpdf-json` is the same as `python3 -m vectorpdf_json
 - **Provenance:** filename, PDF `/Info` and on-sheet title-block values are kept side by side as observed; disagreements are listed in `discrepancies` and never overwritten.
 - **Coordinate Normalization & Quarantine:** Page `/Rotate` (`0°/90°/180°/270°`) transforms are normalized into upright top-left `[0..1]` coordinates across both backends. Switched-off OCG layers (`/OFF`), off-sheet annotations, and micro-fonts (`< 1.5 pt`) are quarantined into `hidden_content`.
 - **Network use:** conversion, history, diff and library building make no network calls. Two features are opt-in:
-  - `--llm-assist` sends a review packet of the first page (filename, title block, legend, revision table, entities, discrepancies and revision changes) to the OpenAI-compatible server given by `--llm-url`. The default is local LM Studio; if you point it to a remote server, that drawing data leaves your computer. Numbers in the answer that do not appear on the sheet are flagged.
+  - `--llm-assist` sends a review packet of the first page (filename, title block, legend, revision table, entities, discrepancies and revision changes) to an OpenAI-compatible server on your own computer, given by `--llm-url` (default: LM Studio). Only loopback addresses are accepted; any other address is refused before anything is sent. Numbers in the answer that do not appear on the sheet are flagged.
   - The read-only openCDE Documents API client (`cde_adapters/opencde.py`, for library use) sends `GET` requests only. `--opencde-meta` reads a local JSON file.
 - **Credentials:** `OPENCDE_ACCESS_TOKEN` and `VECTORPDF_LLM_API_KEY` are read only from environment variables (see [`.env.example`](./.env.example)) and are never written to outputs.
-- **Sanitization:** No external PDFs, personal paths, or credentials are stored in this repository. Tests use synthetic drawings generated by `tests/fixtures/make_synthetic_plans.py`. Title blocks of real drawings can contain names of people and companies; check the outputs before you share them.
+- **Sanitization:** No external PDFs, personal paths, or credentials are stored in this repository. Tests use synthetic drawings generated by `tests/fixtures/make_synthetic_plans.py`. Title blocks of real drawings can contain names of people and companies, and PDF metadata can contain file paths. The JSON, Markdown and chunks keep such text as it is in the drawing (only the card removes local paths), so check the outputs before you share them.
+- **Test results:** a recorded run on plan sheets drawn from the open Duplex Apartment model (CC BY 4.0), with all commands and backends, is in [docs/test-results.md](./docs/test-results.md).
 
 ---
 

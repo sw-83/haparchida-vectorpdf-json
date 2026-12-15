@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""High-level Phase 1 draft converter pipeline."""
+"""High-level converter pipeline."""
 
 from __future__ import annotations
 
 import hashlib
 import re
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +12,9 @@ from .analyzer import analyze_document
 from .assets import export_zone_crops
 from .audit import compute_quality_audit
 from .backends import run_extraction
+from .card_writer import write_vectorpdf_card
+from .context import apply_registry_context
+from .contract import card_check
 from .diff_engine import build_semantic_snapshot, compute_snapshot_diff
 from .history import compare_and_record_history
 from .llm_assist import request_llm_summary
@@ -43,6 +45,8 @@ def convert_pdf(
     export_crops: bool = False,
     open_cde_metadata: dict[str, Any] | None = None,
     llm_assist_config: dict[str, Any] | None = None,
+    generated_at: str | None = None,
+    context_path: Path | None = None,
 ) -> tuple[DrawingDocument, dict[str, Path]]:
     """Convert a single architectural vector PDF into a DrawingDocument + output files."""
     pdf_path = Path(pdf_path)
@@ -54,9 +58,12 @@ def convert_pdf(
     if not pdf_path.exists():
         raise FileNotFoundError(f"PDF file not found: {pdf_path}")
 
+    from . import __version__
+
     sha256 = _sha256_file(pdf_path)
     doc_id = sha256[:12]
-    ingested_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    size_bytes = pdf_path.stat().st_size
+    ingested_at = card_check.resolve_generated_at(generated_at)
 
     crops_dir = (out_dir / "assets") if (export_crops and out_dir is not None) else None
     dual_res = run_extraction(pdf_path, backend=backend, export_crops_dir=crops_dir)
@@ -88,6 +95,18 @@ def convert_pdf(
         quality_audit=quality,
         chronological_comparison=ChronologicalComparison(history_enabled=False),
         pages=pages,
+        producer={
+            "tool": "haparchida-vectorpdf-json",
+            "version": __version__,
+            "schema": SCHEMA_VERSION,
+            "generated_at": ingested_at,
+        },
+        source={
+            "doc_id": doc_id,
+            "sha256": sha256,
+            "filename": pdf_path.name,
+            "size_bytes": size_bytes,
+        },
     )
 
     if history_dir is not None:
@@ -104,13 +123,33 @@ def convert_pdf(
         except Exception as exc:
             doc.quality_audit.warnings.append(f"llm_assist_skipped: {exc}")
 
+    context_info: dict[str, Any] = {}
+    if context_path is not None:
+        context_info = apply_registry_context(doc.to_dict(), context_path)
+        doc.context_fills = context_info.get("context_fills") or []
+        doc.cross_checks = context_info.get("cross_checks") or []
+        doc.quality_audit.warnings.extend(context_info.get("warnings") or [])
+
     schema_errors = validate_drawing_dict(doc.to_dict())
     if schema_errors:
         doc.quality_audit.warnings.extend(f"schema_validation: {e}" for e in schema_errors)
 
     written: dict[str, Path] = {}
     if out_dir is not None:
-        written = write_outputs(doc, Path(out_dir), _slugify(pdf_path.stem))
+        slug = _slugify(pdf_path.stem)
+        written = write_outputs(doc, Path(out_dir), slug)
+        card_path = write_vectorpdf_card(
+            doc.to_dict(),
+            Path(out_dir),
+            slug,
+            json_filename=written["json"].name,
+            version=__version__,
+            size_bytes=size_bytes,
+            generated_at=ingested_at,
+            context_meta=context_info.get("context_meta"),
+            context_claims_by_ref=context_info.get("context_claims_by_ref"),
+        )
+        written["card"] = card_path
 
     return doc, written
 

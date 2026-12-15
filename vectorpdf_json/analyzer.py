@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Phase 1 non-overestimating metadata observer & semantic hint analyzer.
+"""Non-overestimating metadata observer & semantic hint analyzer.
 
 Core epistemic rule (User Decision #10):
 Filenames and title-block (`Plankopf`) text frequently contain human mistakes.
@@ -151,18 +151,20 @@ def analyze_document(
             outlined_any = True
         warnings.extend(bp.warnings)
 
-        # Phase 2: Sheet-Region Segmentation & Semantic Analyzers
+        # Sheet-Region Segmentation & Semantic Analyzers
         sheet_zones = segment_sheet_zones(visible_spans)
         plankopf_data = parse_plankopf(sheet_zones.spans_by_zone["title_block"], visible_spans)
         legende_data = parse_legende(
             sheet_zones.spans_by_zone["legend"],
             sheet_zones.spans_by_zone["drawing_body"],
             bp.vector_summary,
+            page_number=bp.geometry.page_number,
         )
         rev_rows, rev_clouds = parse_revisions(
             sheet_zones.spans_by_zone["revision_table"],
             visible_spans,
             bp.ocg_layers,
+            page_number=bp.geometry.page_number,
         )
         entities_data = extract_drawing_entities(
             sheet_zones.spans_by_zone["drawing_body"],
@@ -246,7 +248,7 @@ def analyze_document(
 
     if len(sheet_text_candidates["scale_candidates"]) > 1:
         uncertainty_notes.append(
-            f"Multiple scales observed on sheet ({', '.join(sheet_text_candidates['scale_candidates'])}); treat as multi-scale/multi-viewport until Phase 2 viewport segmentation."
+            f"Multiple scales observed on sheet ({', '.join(sheet_text_candidates['scale_candidates'])}); the sheet may hold several viewports; check which scale applies to which view."
         )
 
     if not detected_sections:
@@ -265,7 +267,7 @@ def analyze_document(
         uncertainty_notes=uncertainty_notes,
     )
 
-    # Build LLM-readability assistance hints (QOC-1 + QOC-2)
+    # Build LLM-readability assistance hints
     llm_hints: list[dict[str, Any]] = []
     if discrepancies:
         llm_hints.append(
@@ -287,7 +289,7 @@ def analyze_document(
         llm_hints.append(
             {
                 "topic": "legend_semantic_mapping",
-                "reason": "Legend section anchor detected; graphic swatches/hatches require visual-symbol pairing in Phase 2 or LLM-assisted review.",
+                "reason": "Legend section anchor detected; graphic swatches/hatches need a visual check or an LLM-assisted review.",
                 "recommended_action": "Pair legend labels with vector colors/hatches so downstream AI interprets drawing symbols accurately.",
             }
         )

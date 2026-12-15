@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Dual-Backend Fusion Adapter (QOC-1).
+"""Dual-Backend Fusion Adapter.
 
 Combines the Apache-2.0/BSD `pypdf` backend (authoritative /OCProperties, /OFF layers,
 raw /Info, content-stream BDC /OC text attribution) with the optional `pymupdf` plugin

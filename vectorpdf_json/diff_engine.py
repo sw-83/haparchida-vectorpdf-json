@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Phase 4 Deterministic Entity-Level Revision Diff Engine & Consistency Auditor.
+"""Deterministic Entity-Level Revision Diff Engine & Consistency Auditor.
 
 Compares two architectural drawing snapshots (`Rev N-1 -> Rev N`) across:
   - Plankopf / metadata fields
