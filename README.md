@@ -4,7 +4,7 @@ Turns architectural vector drawing PDFs (plans, sections, details) into AI-reada
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24952017.svg)](https://doi.org/10.5281/zenodo.24952017)
 
-> **Status: version 0.2.0 (early release).** Developed with AI assistance (human-directed architecture, domain rules, and multi-backend verification on real architectural vector PDFs). It has 53 automated tests on synthetic drawing PDFs (including European multilingual title blocks, stacked room stamps, columnar revision tables and OCG boundary checks) with Python 3.13 on macOS. Windows and Linux have not been tested yet. Licensed under **Apache-2.0** (see [LICENSE](./LICENSE) and [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)).    
+> **Status: version 0.3.0 (early release).** Developed with AI assistance (human-directed architecture, domain rules, and multi-backend verification on real architectural vector PDFs). It has 85 automated tests on synthetic drawing PDFs (including European multilingual title blocks, stacked room stamps, columnar revision tables and OCG boundary checks) with Python 3.13 on macOS. Windows and Linux have not been tested yet. Licensed under **Apache-2.0** (see [LICENSE](./LICENSE) and [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)).    
 > Default output language is **English**, with multilingual European keyword recognition (EN/DE/FR/NL/IT/ES) for title blocks (`Plankopf`/`Cartouche`/`Stempel`), legends (`Legende`/`Légende`/`Renvooi`), revision tables (`Änderungsindex`), area standards (`DIN 277`, `ISO 9836`, `IPMS`, `RICS`, `NEN 2580`, `SIA 416`, `FR SDP/SU`) and vertical datums (`NHN`, `NAP`, `NGF`, `ODN`, `m ü. M.`).
 
 ---

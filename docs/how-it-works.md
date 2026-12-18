@@ -6,7 +6,7 @@ This page explains what happens between a drawing PDF and the files that `vector
 
 Vector version: [overview.svg](overview.svg). Raster version: [overview.png](overview.png) (2400 × 1710 pixels).
 
-> **Reading the picture:** solid blue steps always run (history can be switched off), and dashed steps need a flag. Everything shown exists in version 0.2.0.
+> **Reading the picture:** solid blue steps always run (history can be switched off), and dashed steps need a flag. Everything shown exists in version 0.3.0.
 
 ---
 

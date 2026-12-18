@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "haparchida-vectorpdf-json"
-version = "0.2.0"
+version = "0.3.0"
 description = "Semantic architectural vector-PDF drawing converter (JSON + Markdown + chronological history) for AI agents."
 readme = "README.md"
 license = "Apache-2.0"

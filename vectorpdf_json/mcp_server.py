@@ -20,7 +20,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .diff_engine import compute_snapshot_diff
+from .diff_engine import compute_snapshot_diff, page_dimensions, page_rooms
 from .history import list_history
 
 
@@ -113,6 +113,7 @@ def tool_diff_revisions(output_dir: Path, from_doc_id: str, to_doc_id: str) -> d
 
     def _to_snap(d: dict[str, Any]) -> dict[str, Any]:
         p0 = (d.get("pages") or [{}])[0]
+        entities = [p.get("entities", {}) for p in d.get("pages", [])]
         return {
             "doc_id": d["doc_id"],
             "source_filename": d.get("source_filename"),
@@ -125,8 +126,8 @@ def tool_diff_revisions(output_dir: Path, from_doc_id: str, to_doc_id: str) -> d
             "legende": [it for p in d.get("pages", []) for it in p.get("legende", [])],
             "revision_history": [r for p in d.get("pages", []) for r in p.get("revision_history", [])],
             "revision_clouds": [c for p in d.get("pages", []) for c in p.get("revision_clouds", [])],
-            "rooms": [r for p in d.get("pages", []) for r in p.get("entities", {}).get("rooms", [])],
-            "dimensions": [dm["value"] for p in d.get("pages", []) for dm in p.get("entities", {}).get("dimensions_sample", [])],
+            "rooms": page_rooms(entities),
+            **page_dimensions(entities),
         }
 
     from dataclasses import asdict

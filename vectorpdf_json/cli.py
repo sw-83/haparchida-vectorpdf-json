@@ -153,6 +153,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.llm_assist
             else None
         )
+        failed = 0
         for pdf in pdfs:
             try:
                 doc, written = convert_pdf(
@@ -166,19 +167,22 @@ def main(argv: list[str] | None = None) -> int:
                     generated_at=args.generated_at,
                     context_path=args.context,
                 )
-            except (FileNotFoundError, ValueError) as exc:
-                print(f"[ERROR] {pdf}: {exc}", file=sys.stderr)
-                return 1
+            except Exception as exc:  # one damaged drawing must not stop the others
+                print(f"[ERROR] {pdf}: {type(exc).__name__}: {exc}", file=sys.stderr)
+                failed += 1
+                continue
             discrepancies = len(doc.observed_metadata.discrepancies)
             print(
                 f"[OK] {pdf.name} -> {written['markdown'].name} & {written['json'].name} "
                 f"(plan={doc.logical_plan_candidate}, backends={','.join(doc.quality_audit.backends_used)}, "
                 f"discrepancies={discrepancies})"
             )
-        if args.build_library:
+        if args.build_library and failed < len(pdfs):
             lib = build_library(args.out)
             print(f"[LIBRARY] {lib['library_dir']} ({lib['node_count']} nodes, {lib['edge_count']} edges)")
-        return 0
+        if failed and len(pdfs) > 1:
+            print(f"{failed} of {len(pdfs)} drawings could not be converted.", file=sys.stderr)
+        return 1 if failed else 0
 
     if args.command == "history":
         rows = list_history(args.history_dir, logical_plan=args.plan)

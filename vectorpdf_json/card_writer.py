@@ -16,7 +16,7 @@ from vectorpdf_json.contract import card_check
 SCHEMA = "vectorpdf.drawing/1"
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 _LEVEL_RE = re.compile(card_check.vocab()["level_code"]["pattern"])
-_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_EMAIL_RE = card_check.EMAIL_RE
 _METHOD_SAFE = re.compile(r"[^A-Za-z0-9_.:()*+/ -]")
 
 
@@ -165,18 +165,20 @@ def _doc_claims(d: dict[str, Any], page_index: int, block_key: str, fields: dict
     return out
 
 
-def _page_level(page: dict[str, Any], doc_level: str | None) -> str | None:
-    _bkey, fields = _title_block(page)
+def _page_level(page: dict[str, Any], page_index: int, doc_level: str | None) -> tuple[str | None, tuple[Any, ...]]:
+    """The storey of a page and where it was read."""
+    key, fields = _title_block(page)
     plan = _text(fields.get("plan_id"))
     if plan:
         lvl = _iso_level(card_check.container_key(plan))
         if lvl:
-            return lvl
-    for line in (page.get("title_block") or page.get("plankopf") or {}).get("raw_lines") or []:
+            return lvl, ("pages", page_index, key, "fields", "plan_id")
+    block = "title_block" if page.get("title_block") else "plankopf"
+    for i, line in enumerate((page.get(block) or {}).get("raw_lines") or []):
         parsed = card_check.parse_level_label(line)
         if parsed.get("code") and not parsed.get("ambiguous") and parsed.get("confidence") == "high":
-            return parsed["code"]
-    return doc_level
+            return parsed["code"], ("pages", page_index, block, "raw_lines", i)
+    return doc_level, ("logical_plan_candidate",)
 
 
 def _rooms(
@@ -189,7 +191,7 @@ def _rooms(
     pages = [p for p in d.get("pages") or [] if isinstance(p, dict)]
     used_refs: set[str] = set()
     for p, page in enumerate(pages):
-        page_level = _page_level(page, doc_level)
+        page_level, level_evidence = _page_level(page, p, doc_level)
         seen_on_page: set[str] = set()
         for r, room in enumerate(((page.get("entities") or {}).get("rooms")) or []):
             number = _text((room or {}).get("room_id"))
@@ -219,7 +221,7 @@ def _rooms(
                                      confidence="high", qualifiers={"area_basis": basis} if basis else None))
             if page_level:
                 claims.append(_claim("level_code", page_level, None, method="vectorpdf:iso19650.level",
-                                     evidence=_pointer("pages", p, "logical_plan_candidate"), confidence="medium", origin="derived"))
+                                     evidence=_pointer(*level_evidence), confidence="medium", origin="derived"))
             if context_claims_by_ref and ref in context_claims_by_ref:
                 claims.extend(context_claims_by_ref[ref])
             subjects.append({"ref": ref, "type": "space", "claims": claims})
@@ -258,6 +260,7 @@ def build_vectorpdf_card(
     if not _SHA_RE.match(sha):
         raise ValueError("Drawing document is missing a valid 64-hex sha256")
     filename = Path(_text(doc_dict.get("source_filename")).replace("\\", "/")).name or "drawing.pdf"
+    filename = _EMAIL_RE.sub("[redacted-email]", filename)
     ts = card_check.resolve_generated_at(generated_at or doc_dict.get("ingested_at"))
 
     safe_warnings = [

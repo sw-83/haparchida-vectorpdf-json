@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,20 @@ from .schema_check import validate_drawing_dict
 def _slugify(name: str) -> str:
     slug = re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("_")
     return slug or "drawing"
+
+
+def _free_slug(out_dir: Path, filename: str) -> str:
+    """The file name for the results of a drawing. A name that another drawing already uses gets a short, stable suffix."""
+    slug = _slugify(Path(filename).stem)
+    taken = out_dir / f"{slug}.json"
+    if taken.exists():
+        try:
+            owner = json.loads(taken.read_text(encoding="utf-8")).get("source_filename")
+        except (OSError, ValueError, AttributeError):
+            owner = None
+        if owner and owner != filename:
+            return f"{slug}_{hashlib.sha256(filename.encode('utf-8', 'surrogatepass')).hexdigest()[:6]}"
+    return slug
 
 
 def _sha256_file(path: Path) -> str:
@@ -136,7 +151,7 @@ def convert_pdf(
 
     written: dict[str, Path] = {}
     if out_dir is not None:
-        slug = _slugify(pdf_path.stem)
+        slug = _free_slug(Path(out_dir), pdf_path.name)
         written = write_outputs(doc, Path(out_dir), slug)
         card_path = write_vectorpdf_card(
             doc.to_dict(),

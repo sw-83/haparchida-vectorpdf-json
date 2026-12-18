@@ -32,7 +32,7 @@ This document describes how **`haparchida-vectorpdf-json`** relates to European,
 | :--- | :--- | :--- |
 | **Dual Extraction Backends (`pypdf` core + optional `PyMuPDF`)** | Automated tests on synthetic vector PDFs (title blocks, OCG layers, legends, stacked room stamps, revision tables, elevation datums). | Covered by the automated tests |
 | **Chronological History & Revision Diff Engine** | Append-only `revisions.jsonl` + SQLite index + entity-level `diff` (`room_changes`, `dimension_changes`, `undocumented_changes`). | Verified |
-| **Native Card Writer & `--context` Feedback Loop** | Native `<slug>.card.json` validated against `haparchida.card/1` (kit `1f48ec556406`); `--context` non-destructive fills & 0-echo check. | Verified |
+| **Native Card Writer & `--context` Feedback Loop** | Native `<slug>.card.json` validated against `haparchida.card/1` (kit `c78d70ba213d`); `--context` non-destructive fills & 0-echo check. | Verified |
 | **Open Building Floor Plans (Duplex Apartment)** | Room stamps on plan sheets drawn from the open model, compared with the model's `IfcSpace` records and the CDE register in `haparchida-aec-orchestrator`. | Verified |
 | **Loopback-Only LLM Guard & Numeric Verification** | Unit tests verifying non-loopback URL rejection and uncorroborated number flagging. | Verified |
 

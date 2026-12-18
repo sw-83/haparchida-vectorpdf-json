@@ -4,6 +4,28 @@ All notable changes to `haparchida-vectorpdf-json` are documented in this file.
 
 ## Unreleased
 
+## 0.3.0 (2026-12-18)
+
+Fixes for wrong values that reached the card and the orchestrator's registry, and for changes that `diff` did not show.
+
+### Changes that can affect you
+- `diff`, the history and the MCP tool `diff_revisions` compare all dimensions of a page. Before, only the first 40 were compared. The drawing JSON has a new list `entities.dimension_values`; `dimensions_sample` stays as it is. If one of the two drawings was converted by an earlier version, only the first 40 are compared and a note says so. Convert the older drawing again to compare all. The new list is also in the `entities` text of the chunks file, so that text is longer.
+- Rooms with the same name are compared one by one, matched by their position. Before, one of them hid the changes of the others. Rooms with a number are matched by number first.
+
+### Fixed
+- **Text outside the sheet** is listed under `hidden_content` with the reason `off_page` also with PyMuPDF (`dual` and `pymupdf`). Before, only `pypdf` listed it.
+- **Library:** "See sheet A102" and "siehe Plan A102" give a link to the plan.
+- **openCDE client:** the access token is not sent on when the server redirects to another host.
+- **Hidden layers:** text on a layer that is switched off is left out also inside reused drawing parts (form XObjects), on the same line as visible text, and for layers combined by rules. Both PDF backends now agree.
+- **Positions** (backend `pypdf`): right for scaled page content, for pages whose box does not start at zero, and for text in moved drawing parts. Title-block fields and rooms are found there again.
+- **Revisions and status:** words such as "for", "DATE" or "My" are no longer read as a revision, and "not approved" is not approved.
+- **Areas:** "1.234,50 m²" and "1 234,50 m²" are read as thousands; in "Raum 101 245,00 m²" the 101 stays the room. When the text does not say which is meant ("1.234 m²", "Area 1 234,50 m²"), no area is written.
+- **Plan number:** the one in the title block counts before one mentioned elsewhere on the sheet, and file names are not cut inside a word.
+- **Output:** two drawings with the same name never share a file, one damaged file does not stop a folder, and every evidence pointer in the card leads to an existing place.
+
+### Changed
+- New shared contract kit (`c78d70ba213d`): levels such as "Haus 2 OG 3", numbers such as `1'234.50` and dates with a time zone are read correctly, two numbers next to each other are no longer joined, and e-mail addresses with umlauts count as private. The card format is the same.
+
 ## 0.2.0 (2026-12-15)
 
 ### Changes that can affect you

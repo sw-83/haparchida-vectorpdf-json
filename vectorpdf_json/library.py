@@ -17,6 +17,19 @@ from pathlib import Path
 from typing import Any
 
 
+_SEE_SHEET_RE = re.compile(r"^(?:SIEHE\s+PLAN|SEE\s+SHEET)\s+")
+
+
+def _names_plan(callout: str, plan: str) -> bool:
+    """`SEE SHEET A102` names plan `A102` and `PRJ-A102`. Two signs or fewer ("SEE SHEET 1") must be the whole plan number."""
+    wanted = _SEE_SHEET_RE.sub("", callout)
+    if wanted == plan:
+        return True
+    if wanted != callout and len(wanted) <= 2:
+        return False
+    return bool(re.search(rf"(?<![A-Z0-9]){re.escape(wanted)}(?![A-Z0-9])", plan))
+
+
 def build_library(output_dir: Path) -> dict[str, Any]:
     """Build `_library/` catalog, nodes, and deterministic edges for `output_dir`."""
     output_dir = Path(output_dir)
@@ -100,9 +113,8 @@ def build_library(output_dir: Path) -> dict[str, Any]:
                 xr_up = xref.upper().strip()
                 if not xr_up:
                     continue
-                bound_re = re.compile(rf"(?<![A-Z0-9]){re.escape(xr_up)}(?![A-Z0-9])")
                 for tok, target_ids in plan_token_to_doc_ids.items():
-                    if tok and (xr_up == tok or bound_re.search(tok)):
+                    if tok and _names_plan(xr_up, tok):
                         for tid in target_ids:
                             _add_edge(doc_id, tid, "references_plan", f"callout '{xref}'")
 

@@ -18,7 +18,7 @@ from .backends.dual import DualExtractionResult
 from .entities import extract_drawing_entities
 from .legende import parse_legende
 from .models import ObservedMetadata, PageRecord, QualityAudit
-from .plankopf import parse_plankopf
+from .plankopf import is_plan_id, is_revision, parse_plankopf
 from .revisions import parse_revisions
 from .zoning import segment_sheet_zones
 
@@ -76,12 +76,15 @@ def parse_filename_candidates(filename: str) -> dict[str, Any]:
     }
 
 
-def derive_logical_plan_candidate(observed: ObservedMetadata) -> str:
+def derive_logical_plan_candidate(observed: ObservedMetadata, title_block_id: str | None = None) -> str:
     """Derive a best-effort logical plan grouping key (strip revision suffix).
 
-    Never overrides raw observations; used only to cluster historical snapshots.
+    Never overrides raw observations; used only to cluster historical snapshots. The ID in the title block comes
+    first: other IDs on the sheet are often references to other drawings or numbers of standards.
     """
-    sheet_ids = observed.sheet_text_candidates.get("plan_id_candidates", [])
+    if title_block_id:
+        return title_block_id
+    sheet_ids = [i for i in observed.sheet_text_candidates.get("plan_id_candidates", []) if is_plan_id(i)]
     file_ids = observed.filename_candidates.get("plan_id_candidates", [])
     if sheet_ids:
         return sheet_ids[0]
@@ -89,7 +92,7 @@ def derive_logical_plan_candidate(observed: ObservedMetadata) -> str:
         return file_ids[0]
     # Fallback: filename stem with trailing rev/index/date stripped
     stem = observed.filename_candidates.get("stem", observed.filename_raw)
-    cleaned = re.sub(r"[_\-\s]*(?:rev|index|ind)[_\-\s]?[A-Z0-9]+$", "", stem, flags=re.I)
+    cleaned = re.sub(r"[_\-\s]+(?:rev|index|ind)(?:[_\-\s][A-Z0-9]{1,5}|[A-Z]|\d{1,3})$", "", stem, flags=re.I)
     cleaned = re.sub(r"^\d{4}-\d{2}-\d{2}[_\-\s]*", "", cleaned)
     return cleaned or stem
 
@@ -198,7 +201,7 @@ def analyze_document(
             [
                 m.group(1).upper()
                 for m in _REV_EXPLICIT_RE.finditer(joined_visible)
-                if m.group(1).upper() not in _REV_STOPWORDS
+                if is_revision(m.group(1)) and m.group(1).upper() not in _REV_STOPWORDS
             ]
         ),
         "scale_candidates": _dedup_keep_order(
@@ -316,5 +319,8 @@ def analyze_document(
         llm_assistance_hints=llm_hints,
     )
 
-    logical_plan_candidate = derive_logical_plan_candidate(observed)
+    title_block_id = next(
+        (p.plankopf["fields"]["plan_id"] for p in pages if p.plankopf.get("provenance", {}).get("plan_id") == "title_block_zone"), None
+    )
+    logical_plan_candidate = derive_logical_plan_candidate(observed, title_block_id)
     return pages, observed, quality, logical_plan_candidate

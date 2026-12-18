@@ -13,6 +13,7 @@ Compares two architectural drawing snapshots (`Rev N-1 -> Rev N`) across:
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from .models import ChronologicalComparison, DrawingDocument
@@ -27,12 +28,41 @@ def _to_float(val: str | None) -> float | None:
         return None
 
 
+def page_dimensions(pages: list[dict[str, Any]]) -> dict[str, Any]:
+    """Snapshot fields with the dimensions of `entities` records, one per page.
+
+    Files written before 0.3.0 hold only the first 40 dimensions of a page (`dimensions_sample`)."""
+    sample = {d["value"] for ent in pages for d in ent.get("dimensions_sample", [])}
+    every = {v for ent in pages for v in ent.get("dimension_values", [])}
+    complete = all("dimension_values" in ent or ent.get("dimensions_count", 0) <= len(ent.get("dimensions_sample", [])) for ent in pages)
+    return {"dimensions": sorted(every | sample), "dimensions_sample": sorted(sample), "dimensions_complete": complete}
+
+
+def page_rooms(pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rooms of `entities` records with their page number, so that rooms of the same name can be told apart."""
+    return [{**room, "page": number} for number, ent in enumerate(pages, start=1) for room in ent.get("rooms", [])]
+
+
+def _pair_rooms(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> list[tuple[dict[str, Any] | None, dict[str, Any] | None]]:
+    """Pairs of the rooms that share a number or name, the nearest ones first; a room without partner stands alone."""
+
+    def _distance(a: dict[str, Any], b: dict[str, Any]) -> tuple[bool, float]:
+        box_a, box_b = a.get("bbox_norm") or [0.0] * 4, b.get("bbox_norm") or [0.0] * 4
+        return a.get("page") != b.get("page"), math.dist((box_a[0] + box_a[2], box_a[1] + box_a[3]), (box_b[0] + box_b[2], box_b[1] + box_b[3]))
+
+    ranked = sorted((_distance(a, b), i, j) for i, a in enumerate(before) for j, b in enumerate(after))
+    partner: dict[int, int] = {}
+    for _d, i, j in ranked:
+        if i not in partner and j not in partner.values():
+            partner[i] = j
+    pairs: list[tuple[dict[str, Any] | None, dict[str, Any] | None]] = [(a, after[partner[i]] if i in partner else None) for i, a in enumerate(before)]
+    return pairs + [(None, b) for j, b in enumerate(after) if j not in partner.values()]
+
+
 def build_semantic_snapshot(doc: DrawingDocument) -> dict[str, Any]:
     """Extract a compact, JSON-serializable semantic snapshot from a DrawingDocument."""
     all_text: list[str] = []
     all_ocgs: list[str] = []
-    all_rooms: list[dict[str, Any]] = []
-    all_dims: list[str] = []
     all_legende: list[dict[str, Any]] = []
     all_rev_rows: list[dict[str, Any]] = []
     all_clouds: list[dict[str, Any]] = []
@@ -46,11 +76,8 @@ def build_semantic_snapshot(doc: DrawingDocument) -> dict[str, Any]:
         all_legende.extend(p.legende)
         all_rev_rows.extend(p.revision_history)
         all_clouds.extend(p.revision_clouds)
-        ent = p.entities or {}
-        all_rooms.extend(ent.get("rooms", []))
-        for d in ent.get("dimensions_sample", []):
-            all_dims.append(d["value"])
 
+    entities = [p.entities or {} for p in doc.pages]
     return {
         "doc_id": doc.doc_id,
         "sha256": doc.sha256,
@@ -64,8 +91,8 @@ def build_semantic_snapshot(doc: DrawingDocument) -> dict[str, Any]:
         "legende": all_legende,
         "revision_history": all_rev_rows,
         "revision_clouds": all_clouds,
-        "rooms": all_rooms,
-        "dimensions": sorted(set(all_dims)),
+        "rooms": page_rooms(entities),
+        **page_dimensions(entities),
     }
 
 
@@ -125,18 +152,22 @@ def compute_snapshot_diff(
                 {"change": "modified", "symbol_key": k, "previous": prev_leg[k], "current": curr_leg[k]}
             )
 
-    # 3. Room schedule diff (match by room_id, fallback to name)
+    # 3. Room schedule diff (match by room_id, fallback to name; rooms that share it are matched by position)
     def _room_key(r: dict[str, Any]) -> str:
         return str(r.get("room_id") or r.get("name") or "").strip().upper()
 
-    prev_rooms = {_room_key(r): r for r in prev.get("rooms", []) if _room_key(r)}
-    curr_rooms = {_room_key(r): r for r in curr.get("rooms", []) if _room_key(r)}
-    for rk in sorted(set(curr_rooms) - set(prev_rooms)):
-        comp.room_changes.append({"change": "added", "room": curr_rooms[rk]})
-    for rk in sorted(set(prev_rooms) - set(curr_rooms)):
-        comp.room_changes.append({"change": "removed", "room": prev_rooms[rk]})
-    for rk in sorted(set(prev_rooms) & set(curr_rooms)):
-        pr, cr = prev_rooms[rk], curr_rooms[rk]
+    prev_rooms: dict[str, list[dict[str, Any]]] = {}
+    curr_rooms: dict[str, list[dict[str, Any]]] = {}
+    for rooms, grouped in ((prev.get("rooms", []), prev_rooms), (curr.get("rooms", []), curr_rooms)):
+        for r in rooms:
+            if _room_key(r):
+                grouped.setdefault(_room_key(r), []).append(r)
+    pairs = [(rk, pair) for rk in sorted(set(prev_rooms) | set(curr_rooms)) for pair in _pair_rooms(prev_rooms.get(rk, []), curr_rooms.get(rk, []))]
+    comp.room_changes.extend({"change": "added", "room": cr} for _rk, (pr, cr) in pairs if pr is None)
+    comp.room_changes.extend({"change": "removed", "room": pr} for _rk, (pr, cr) in pairs if cr is None)
+    for rk, (pr, cr) in pairs:
+        if pr is None or cr is None:
+            continue
         if pr.get("area_m2") != cr.get("area_m2") or pr.get("name") != cr.get("name"):
             pf, cf = _to_float(pr.get("area_m2")), _to_float(cr.get("area_m2"))
             delta = round(cf - pf, 2) if (pf is not None and cf is not None) else None
@@ -149,12 +180,20 @@ def compute_snapshot_diff(
                     "previous_area_m2": pr.get("area_m2"),
                     "current_area_m2": cr.get("area_m2"),
                     "area_delta_m2": delta,
+                    "bbox_norm": cr.get("bbox_norm"),
                 }
             )
 
     # 4. Dimension diff
-    prev_dims = set(prev.get("dimensions", []))
-    curr_dims = set(curr.get("dimensions", []))
+    if prev.get("dimensions_complete") and curr.get("dimensions_complete"):
+        prev_dims, curr_dims = set(prev["dimensions"]), set(curr["dimensions"])
+    else:
+        prev_dims, curr_dims = (set(s.get("dimensions_sample", s.get("dimensions", []))) for s in (prev, curr))
+        if prev_dims or curr_dims:
+            comp.notes.append(
+                "One of the two was written before version 0.3.0 and holds only the first 40 dimensions of a page, "
+                "so only those were compared. Convert the older drawing again to compare all."
+            )
     for d in sorted(curr_dims - prev_dims):
         comp.dimension_changes.append({"change": "added", "value": d})
     for d in sorted(prev_dims - curr_dims):

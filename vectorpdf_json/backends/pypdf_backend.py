@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from pypdf import PdfReader
-from pypdf.generic import ArrayObject, ContentStream, DictionaryObject, IndirectObject
+from pypdf.generic import ArrayObject, ContentStream, DictionaryObject, IndirectObject, TextStringObject
 
 from ..models import OCGLayer, SheetGeometry, TextSpan, VectorStyleSummary
 from ..ocg import classify_ocg_layers
@@ -69,14 +69,14 @@ def _to_upright_top_left(
     return x_bl, raw_h - y_bl
 
 
-def _extract_document_ocgs(reader: PdfReader) -> tuple[dict[str, bool], dict[int, str]]:
-    """Return ({layer_name: visible}, {indirect_idnum: layer_name}) from /OCProperties."""
+def _extract_document_ocgs(reader: PdfReader) -> tuple[dict[str, bool], dict[int, str], dict[int, bool]]:
+    """Return ({layer_name: visible}, {indirect_idnum: layer_name}, {indirect_idnum: visible}) from /OCProperties."""
     root = _resolve(reader.trailer.get("/Root"))
     if not isinstance(root, DictionaryObject):
-        return {}, {}
+        return {}, {}, {}
     oc_props = _resolve(root.get("/OCProperties"))
     if not isinstance(oc_props, DictionaryObject):
-        return {}, {}
+        return {}, {}, {}
 
     off_ids: set[int] = set()
     on_ids: set[int] = set()
@@ -99,6 +99,7 @@ def _extract_document_ocgs(reader: PdfReader) -> tuple[dict[str, bool], dict[int
 
     layer_visibility: dict[str, bool] = {}
     id_to_name: dict[int, str] = {}
+    id_visible: dict[int, bool] = {}
     ocgs = _resolve(oc_props.get("/OCGs"))
     if isinstance(ocgs, ArrayObject):
         for item in ocgs:
@@ -115,30 +116,174 @@ def _extract_document_ocgs(reader: PdfReader) -> tuple[dict[str, bool], dict[int
                     visible = True
                 else:
                     visible = base_state != "/OFF"
+                id_visible[idnum] = visible
             else:
                 visible = base_state != "/OFF"
             layer_visibility[name] = visible
 
-    return layer_visibility, id_to_name
+    return layer_visibility, id_to_name, id_visible
 
 
-def _page_oc_resource_map(page: Any, id_to_name: dict[int, str]) -> dict[str, str]:
-    """Map page /Resources /Properties keys (e.g. '/MC0') -> OCG layer name."""
-    mapping: dict[str, str] = {}
-    resources = _resolve(page.get("/Resources"))
-    if not isinstance(resources, DictionaryObject):
-        return mapping
-    props = _resolve(resources.get("/Properties"))
-    if not isinstance(props, DictionaryObject):
-        return mapping
-    for key, val in props.items():
-        if isinstance(val, IndirectObject) and val.idnum in id_to_name:
-            mapping[str(key)] = id_to_name[val.idnum]
-        else:
-            obj = _resolve(val)
-            if isinstance(obj, DictionaryObject) and "/Name" in obj:
-                mapping[str(key)] = str(obj["/Name"])
-    return mapping
+def _oc_state(ref: Any, id_to_name: dict[int, str], id_visible: dict[int, bool]) -> tuple[str, bool] | None:
+    """(layer name, visible) of an /OC entry: a layer (OCG), or a membership dictionary (OCMD) that points to layers."""
+    if isinstance(ref, IndirectObject) and ref.idnum in id_to_name:
+        return id_to_name[ref.idnum], id_visible.get(ref.idnum, True)
+    obj = _resolve(ref)
+    if not isinstance(obj, DictionaryObject):
+        return None
+    if "/OCGs" not in obj:
+        return (str(obj["/Name"]), True) if "/Name" in obj else None
+    raw = obj.raw_get("/OCGs")
+    members = raw if isinstance(raw, ArrayObject) else _resolve(raw) if isinstance(_resolve(raw), ArrayObject) else [raw]
+    states = [st for st in (_oc_state(m, id_to_name, id_visible) for m in members) if st]
+    if not states:
+        return None
+    on = [visible for _name, visible in states]
+    policy = str(obj.get("/P", "/AnyOn"))
+    visible = {"/AllOn": all(on), "/AnyOff": not all(on), "/AllOff": not any(on)}.get(policy, any(on))
+    return next((name for name, state in states if state == visible), states[0][0]), visible
+
+
+def _properties(resources: Any) -> Any:
+    resources = _resolve(resources)
+    props = _resolve(resources.get("/Properties")) if isinstance(resources, DictionaryObject) else None
+    return props if isinstance(props, DictionaryObject) else None
+
+
+def _marked_layer(operands: Any, props: Any, id_to_name: dict[int, str], id_visible: dict[int, bool]) -> tuple[str, bool] | None:
+    """The layer a `BDC` operator opens; None for other marked content."""
+    if len(operands) < 2 or str(operands[0]) != "/OC" or props is None or str(operands[1]) not in props:
+        return None
+    return _oc_state(props.raw_get(str(operands[1])), id_to_name, id_visible)
+
+
+def _mult(m: Any, n: Any) -> list[float]:
+    """The matrix that applies `m` first and then `n`."""
+    return [
+        m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3],
+        m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3],
+        m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5],
+    ]
+
+
+_SHOW_OPERATORS = {"Tj", "TJ", "'", '"'}
+
+
+class _TextPass:
+    """One run of pypdf's text extraction that keeps only the visible, or only the hidden, text of a page.
+
+    The decision is made for each text operator and before pypdf joins pieces into lines, also inside Form XObjects. So
+    hidden words can neither end up in a visible line nor remove the same words from the visible sheet.
+    """
+
+    def __init__(self, page: Any, id_to_name: dict[int, str], id_visible: dict[int, bool], *, hidden: bool) -> None:
+        self.page, self.names, self.visible, self.hidden = page, id_to_name, id_visible, hidden
+        self.fragments: list[dict[str, Any]] = []
+        self.hidden_seen = False
+        self.layer_counts: Counter[str] = Counter()
+        self._base = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+        self._resources = [page.get("/Resources")]
+        self._layers: list[tuple[str, bool] | None] = []
+        self._forms: list[tuple[list[float], int]] = []
+        self._layer: str | None = None          # of the text that pypdf is collecting
+        self._showing: str | None = None        # of the text operator that is being processed
+        self._collecting = self._is_showing = False
+        self._removed: list[tuple[Any, int, Any]] = []
+
+    def run(self) -> list[dict[str, Any]]:
+        self.page.extract_text(
+            visitor_operand_before=self._before, visitor_operand_after=self._after, visitor_text=self._text
+        )
+        return self.fragments
+
+    def _state(self) -> tuple[str | None, bool]:
+        """(layer, hidden): the innermost layer, or the one that is switched off."""
+        off = next((s for s in reversed(self._layers) if s and not s[1]), None)
+        if off:
+            return off[0], True
+        return next((s[0] for s in reversed(self._layers) if s), None), False
+
+    def _form(self, operands: Any) -> Any:
+        resources = _resolve(self._resources[-1])
+        xobjects = _resolve(resources.get("/XObject")) if isinstance(resources, DictionaryObject) else None
+        form = _resolve(xobjects.get(str(operands[0]))) if operands and isinstance(xobjects, DictionaryObject) else None
+        return form if isinstance(form, DictionaryObject) and form.get("/Subtype") == "/Form" else None
+
+    def _before(self, operator: Any, operands: Any, cm: Any, _tm: Any) -> None:
+        op = operator.decode("latin1") if isinstance(operator, bytes) else str(operator)
+        if op == "BDC":
+            self._layers.append(_marked_layer(operands, _properties(self._resources[-1]), self.names, self.visible))
+        elif op == "BMC":
+            self._layers.append(None)
+        elif op == "EMC":
+            floor = self._forms[-1][1] + 1 if self._forms else 0
+            if len(self._layers) > floor:
+                self._layers.pop()
+        elif op == "Do":
+            form = self._form(operands)
+            self._forms.append((self._base, len(self._layers)))
+            self._layers.append(_oc_state(form.raw_get("/OC"), self.names, self.visible) if form is not None and "/OC" in form else None)
+            self._resources.append(form.get("/Resources", self._resources[-1]) if form is not None else self._resources[-1])
+            matrix = _resolve(form.get("/Matrix")) if form is not None else None
+            inner = [float(v) for v in matrix] if isinstance(matrix, ArrayObject) and len(matrix) == 6 else [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+            self._base = _mult(inner, _mult(cm, self._base))
+        elif op in _SHOW_OPERATORS and operands:
+            layer, off = self._state()
+            self.hidden_seen |= off
+            if layer:
+                self.layer_counts[layer] += 1
+            if off != self.hidden:              # not wanted in this run: pypdf gets an empty string instead
+                at = len(operands) - 1
+                self._removed.append((operands, at, operands[at]))
+                operands[at] = ArrayObject() if op == "TJ" else TextStringObject("")
+            else:
+                self._showing, self._is_showing = layer, True
+                if not self._collecting:
+                    self._layer, self._collecting = layer, True
+
+    def _after(self, operator: Any, operands: Any, _cm: Any, _tm: Any) -> None:
+        op = operator.decode("latin1") if isinstance(operator, bytes) else str(operator)
+        if op == "Do" and self._forms:
+            self._base, depth = self._forms.pop()
+            del self._layers[depth:]
+            self._resources.pop()
+        elif op in _SHOW_OPERATORS:
+            self._is_showing = False
+            while self._removed and self._removed[-1][0] is operands:
+                kept, at, value = self._removed.pop()
+                kept[at] = value
+
+    def _text(self, text: str, cm: Any, tm: Any, font_dict: Any, size: float) -> None:
+        if not text or not text.strip() or not self._collecting:
+            return                              # older pypdf versions report the text of a form a second time, after the form
+        layer = self._layer
+        self._layer, self._collecting = self._showing, self._is_showing
+        clean = text.strip()
+        if not _is_printable_text(clean):
+            return
+        m = _mult(tm, _mult(cm, self._base))
+        scale = math.hypot(m[0], m[1]) or 1.0
+        eff_sz = float(size or 1.0) * scale
+        ux, uy = m[0] / scale, m[1] / scale
+        adv = len(clean) * eff_sz * 0.52
+        fname = ""
+        if isinstance(font_dict, dict) and "/BaseFont" in font_dict:
+            fname = str(font_dict["/BaseFont"]).lstrip("/")
+        self.fragments.append(
+            {
+                "text": clean,
+                "tx": m[4],
+                "ty": m[5],
+                "end_tx": m[4] + ux * adv,
+                "end_ty": m[5] + uy * adv,
+                "ux": ux,
+                "uy": uy,
+                "eff_size": eff_sz,
+                "font": fname,
+                "layer": layer,
+                "spaced": (text[:1] == " ", text[-1:] == " "),  # pypdf saw a gap before or after this piece
+            }
+        )
 
 
 def _merge_colinear_fragments(raw_frags: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -153,17 +298,19 @@ def _merge_colinear_fragments(raw_frags: list[dict[str, Any]]) -> list[dict[str,
         prev = merged[-1]
         dx_dir, dy_dir = prev["ux"], prev["uy"]
         same_dir = (abs(dx_dir - frag["ux"]) < 0.08) and (abs(dy_dir - frag["uy"]) < 0.08)
-        if same_dir:
+        if same_dir and prev.get("layer") == frag.get("layer"):
             rel_x = frag["tx"] - prev["end_tx"]
             rel_y = frag["ty"] - prev["end_ty"]
             along = rel_x * dx_dir + rel_y * dy_dir
             perp = abs(-rel_x * dy_dir + rel_y * dx_dir)
             eff_sz = max(prev["eff_size"], 4.0)
             if perp <= max(1.8, eff_sz * 0.25) and -eff_sz * 0.4 <= along <= eff_sz * 1.6:
-                sep = " " if (along > eff_sz * 0.28 and not prev["text"].endswith(" ") and not frag["text"].startswith(" ")) else ""
+                gap = along > eff_sz * 0.28 or prev.get("spaced", (False, False))[1] or frag.get("spaced", (False, False))[0]
+                sep = " " if (gap and not prev["text"].endswith(" ") and not frag["text"].startswith(" ")) else ""
                 prev["text"] = prev["text"] + sep + frag["text"]
                 prev["end_tx"] = frag["end_tx"]
                 prev["end_ty"] = frag["end_ty"]
+                prev["spaced"] = (prev.get("spaced", (False, False))[0], frag.get("spaced", (False, False))[1])
                 continue
         merged.append(dict(frag))
     return merged
@@ -185,7 +332,7 @@ class PyPdfBackend(PDFBackend):
                 if v is not None:
                     pdf_info_raw[str(k).lstrip("/")] = str(v)
 
-        doc_ocgs, id_to_name = _extract_document_ocgs(reader)
+        doc_ocgs, id_to_name, id_visible = _extract_document_ocgs(reader)
         pages_out: list[BackendPageExtraction] = []
         doc_warnings: list[str] = []
 
@@ -198,6 +345,7 @@ class PyPdfBackend(PDFBackend):
             box = page.mediabox
             raw_w = float(box.width)
             raw_h = float(box.height)
+            box_x, box_y = float(box.left), float(box.bottom)
             rot = int(page.get("/Rotate", 0) or 0) % 360
             if rot in (90, 270):
                 eff_w, eff_h = raw_h, raw_w
@@ -211,7 +359,7 @@ class PyPdfBackend(PDFBackend):
             )
             fmt = detect_sheet_format(width_mm, height_mm)
 
-            prop_to_ocg = _page_oc_resource_map(page, id_to_name)
+            properties = _properties(page.get("/Resources"))
             layer_prim_counts: Counter[str] = Counter()
             layer_text_counts: Counter[str] = Counter()
 
@@ -224,28 +372,15 @@ class PyPdfBackend(PDFBackend):
             cur_dashed = False
             oc_stack: list[str | None] = []
 
-            # Map (round(tx,1), round(ty,1)) -> OCG layer from content stream + capture hidden OCG strings
-            coord_to_layer: dict[tuple[int, int], str] = {}
-            hidden_ocg_texts: set[str] = set()
-            hidden_spans: list[TextSpan] = []
-
             try:
                 content = ContentStream(page.get_contents(), reader)
-                in_text = False
-                tx, ty = 0.0, 0.0
-                font_name = ""
-                font_size = 0.0
                 for operands, operator in content.operations:
                     op = operator.decode("latin1") if isinstance(operator, bytes) else str(operator)
                     cur_layer = next((x for x in reversed(oc_stack) if x is not None), None)
 
-                    if op == "BDC" and len(operands) >= 2:
-                        tag = str(operands[0])
-                        prop_key = str(operands[1])
-                        if tag == "/OC" and prop_key in prop_to_ocg:
-                            oc_stack.append(prop_to_ocg[prop_key])
-                        else:
-                            oc_stack.append(None)
+                    if op in ("BDC", "BMC"):
+                        marked = _marked_layer(operands, properties, id_to_name, id_visible) if op == "BDC" else None
+                        oc_stack.append(marked[0] if marked else None)
                     elif op == "EMC" and oc_stack:
                         oc_stack.pop()
                     elif op == "w" and operands:
@@ -296,116 +431,41 @@ class PyPdfBackend(PDFBackend):
                             vec.dash_pattern_paths += 1
                         if cur_layer:
                             layer_prim_counts[cur_layer] += 1
-                    elif op == "BT":
-                        in_text = True
-                        tx, ty = 0.0, 0.0
-                    elif op == "ET":
-                        in_text = False
-                    elif in_text and op == "Tf" and len(operands) >= 2:
-                        font_name = str(operands[0]).lstrip("/")
-                        try:
-                            font_size = float(operands[1])
-                        except (TypeError, ValueError):
-                            font_size = 0.0
-                    elif in_text and op == "Tm" and len(operands) >= 6:
-                        try:
-                            tx = float(operands[4])
-                            ty = float(operands[5])
-                        except (TypeError, ValueError):
-                            pass
-                    elif in_text and op in ("Td", "TD") and len(operands) >= 2:
-                        try:
-                            tx += float(operands[0])
-                            ty += float(operands[1])
-                        except (TypeError, ValueError):
-                            pass
-                    elif in_text and op in ("Tj", "TJ", "'", '"') and operands:
-                        if op == "TJ" and isinstance(operands[0], list):
-                            raw_txt = "".join(str(x) for x in operands[0] if isinstance(x, str)).strip()
-                        else:
-                            raw_txt = str(operands[0]).strip()
-                        if cur_layer:
-                            coord_to_layer[(int(round(tx / 4.0)), int(round(ty / 4.0)))] = cur_layer
-                            layer_text_counts[cur_layer] += 1
-                            if not doc_ocgs.get(cur_layer, True) and _is_printable_text(raw_txt):
-                                hidden_ocg_texts.add(raw_txt)
-                                vx, vy = _to_upright_top_left(tx, ty, raw_w, raw_h, rot)
-                                nx = max(0.0, min(1.0, vx / max(eff_w, 1.0)))
-                                ny = max(0.0, min(1.0, vy / max(eff_h, 1.0)))
-                                hidden_spans.append(
-                                    TextSpan(
-                                        text=raw_txt,
-                                        bbox_norm=[round(nx, 4), round(ny, 4), round(min(1.0, nx + 0.08), 4), round(min(1.0, ny + 0.015), 4)],
-                                        bbox_pt=[round(vx, 2), round(vy, 2), round(vx + 40.0, 2), round(vy + 10.0, 2)],
-                                        font=font_name,
-                                        size_pt=round(font_size, 2),
-                                        rotation_deg=float(rot),
-                                        ocg_layer=cur_layer,
-                                        hidden_reason=f"ocg_layer_off:{cur_layer}",
-                                        source_backend=self.name,
-                                    )
-                                )
             except Exception as exc:
                 doc_warnings.append(f"Page {idx}: pypdf content-stream walk partial failure: {exc}")
 
-            # Extract /ToUnicode-decoded text spans via visitor_text
-            raw_frags: list[dict[str, Any]] = []
+            # /ToUnicode-decoded text, first the visible and then the switched-off layers
+            found: list[tuple[dict[str, Any], bool]] = []
+            for hidden in (False, True):
+                text_pass = _TextPass(page, id_to_name, id_visible, hidden=hidden)
+                try:
+                    text_pass.run()
+                except Exception as exc:
+                    doc_warnings.append(f"Page {idx}: pypdf visitor_text partial failure: {exc}")
+                found.extend((frag, hidden) for frag in _merge_colinear_fragments(text_pass.fragments))
+                if not hidden:
+                    layer_text_counts = text_pass.layer_counts
+                    if not text_pass.hidden_seen:
+                        break
 
-            def _visitor(text: str, _cm: Any, tm: Any, font_dict: Any, fsize: float) -> None:
-                if not text or not text.strip():
-                    return
-                clean = text.strip()
-                if not _is_printable_text(clean):
-                    return
-                a, b = float(tm[0]), float(tm[1])
-                tx_v, ty_v = float(tm[4]), float(tm[5])
-                scale = math.hypot(a, b) or 1.0
-                eff_sz = max(1.0, float(fsize or 1.0) * scale)
-                ux, uy = a / scale, b / scale
-                adv = len(clean) * eff_sz * 0.52
-                fname = ""
-                if isinstance(font_dict, dict) and "/BaseFont" in font_dict:
-                    fname = str(font_dict["/BaseFont"]).lstrip("/")
-                raw_frags.append(
-                    {
-                        "text": clean,
-                        "tx": tx_v,
-                        "ty": ty_v,
-                        "end_tx": tx_v + ux * adv,
-                        "end_ty": ty_v + uy * adv,
-                        "ux": ux,
-                        "uy": uy,
-                        "eff_size": eff_sz,
-                        "font": fname,
-                    }
-                )
-
-            try:
-                page.extract_text(visitor_text=_visitor)
-            except Exception as exc:
-                doc_warnings.append(f"Page {idx}: pypdf visitor_text partial failure: {exc}")
-
-            merged_frags = _merge_colinear_fragments(raw_frags)
             text_spans: list[TextSpan] = []
-
-            for mf in merged_frags:
+            for mf, is_hidden in found:
                 for line_txt in mf["text"].splitlines():
                     line_txt = line_txt.strip()
-                    if not line_txt or line_txt in hidden_ocg_texts:
+                    if not line_txt:
                         continue
-                    key = (int(round(mf["tx"] / 4.0)), int(round(mf["ty"] / 4.0)))
-                    layer = coord_to_layer.get(key)
-                    if layer and not doc_ocgs.get(layer, True):
-                        continue  # Already quarantined in hidden_spans
-                    vx0, vy0 = _to_upright_top_left(mf["tx"], mf["ty"], raw_w, raw_h, rot)
-                    vx1, vy1 = _to_upright_top_left(mf["end_tx"], mf["end_ty"], raw_w, raw_h, rot)
+                    layer = mf["layer"]
+                    vx0, vy0 = _to_upright_top_left(mf["tx"] - box_x, mf["ty"] - box_y, raw_w, raw_h, rot)
+                    vx1, vy1 = _to_upright_top_left(mf["end_tx"] - box_x, mf["end_ty"] - box_y, raw_w, raw_h, rot)
                     x0 = min(vx0, vx1)
                     x1 = max(vx0, vx1, x0 + max(mf["eff_size"] * 0.5, 4.0))
                     y0 = min(vy0, vy1) - mf["eff_size"] * 0.8
                     y1 = max(vy0, vy1) + mf["eff_size"] * 0.2
 
                     hidden_reason = None
-                    if x1 < -2.0 or y1 < -2.0 or x0 > eff_w + 2.0 or y0 > eff_h + 2.0:
+                    if is_hidden:
+                        hidden_reason = f"ocg_layer_off:{layer}"
+                    elif x1 < -2.0 or y1 < -2.0 or x0 > eff_w + 2.0 or y0 > eff_h + 2.0:
                         hidden_reason = "off_page"
                     elif mf["eff_size"] < 1.5:
                         hidden_reason = "micro_font_lt_1.5pt"
@@ -432,8 +492,6 @@ class PyPdfBackend(PDFBackend):
                             source_backend=self.name,
                         )
                     )
-
-            text_spans.extend(hidden_spans)
 
             vec.top_stroke_widths_pt = [
                 {"width_pt": w, "count": c} for w, c in stroke_widths.most_common(6)

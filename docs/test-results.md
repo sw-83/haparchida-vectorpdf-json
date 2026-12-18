@@ -4,6 +4,7 @@ This page records one test run of `haparchida-vectorpdf-json` on vector plan she
 
 - **Date:** 2026-12-15 with the release code (first run 2026-12-11). The MCP server section is from the first run and was not repeated.
 - **Version:** `haparchida-vectorpdf-json` 0.2.0
+- **Repeated:** 2026-12-16 with the release code of 0.3.0. All conversion commands ended with the expected exit code, and the cards of these sheets hold the same values as with 0.2.0. The tables below are from the run with 0.2.0.
 - **Environment:** macOS 27.2, Python 3.13.11, pypdf 7.3.1, PyMuPDF 2.2 (MuPDF 1.28.6). The `--llm-assist` run used a local model served by LM Studio.
 
 ## Dataset

@@ -127,10 +127,13 @@ class PyMuPdfOptionalBackend(PDFBackend):
                 ]
 
                 text_spans: list[TextSpan] = []
-                text_dict = page.get_text("dict")
+                # PyMuPDF leaves out text outside the sheet. A second reading without the clip finds it: it is listed
+                # as hidden, not dropped. The text on the sheet comes from the normal reading only.
+                on_sheet = page.get_text("dict").get("blocks", [])
+                everything = page.get_text("dict", flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_MEDIABOX_CLIP, clip=fitz.INFINITE_RECT()).get("blocks", [])
                 rot_mat = page.rotation_matrix
                 origin_x, origin_y = float(rect.x0), float(rect.y0)
-                for block in text_dict.get("blocks", []):
+                for block, off_page_only in [(b, False) for b in on_sheet] + [(b, True) for b in everything]:
                     if block.get("type") != 0:
                         continue
                     for line in block.get("lines", []):
@@ -155,6 +158,8 @@ class PyMuPdfOptionalBackend(PDFBackend):
                                 hidden_reason = "off_page"
                             elif float(span.get("size", 0)) < 1.5:
                                 hidden_reason = "micro_font_lt_1.5pt"
+                            if (hidden_reason == "off_page") != off_page_only:
+                                continue
                             text_spans.append(
                                 TextSpan(
                                     text=txt,

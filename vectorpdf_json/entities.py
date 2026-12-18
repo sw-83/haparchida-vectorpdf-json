@@ -14,12 +14,14 @@ _ROOM_STAMP_RE = re.compile(
     r"\b(?:room|raum)\s+([A-Z0-9.\-]{1,10})\s+([A-Za-zÄÖÜäöüß0-9 /_-]{2,40}?)(?=\s+(?:NRF|BGF|NGF|OKFF|UKRD|LH\b|\d+[.,]\d+\s*m[²2])|$)",
     re.I,
 )
+# 24,50 / 1.234,50 / 1 234,50 / 1,234.50; a number is never cut out of a longer one
+_AREA_NUMBER = r"(?<![\d.,])(\d{1,3}(?:[.,\u0020\u00a0\u2009\u202f'’]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)"
 _AREA_RE = re.compile(
-    r"\b(?:(?:NRF|BGF|NGF|NUF|GF|GIA|NIA|GEA|IPMS\s*[123]?[AB]?|BVO|GBO|VVO|HNF|NNF|SHON|SDP|SU)\s*[:=]?\s*)?(\d+(?:[.,]\d+)?)\s*(?:m²|m2)\b",
+    r"\b(?:(?:NRF|BGF|NGF|NUF|GF|GIA|NIA|GEA|IPMS\s*[123]?[AB]?|BVO|GBO|VVO|HNF|NNF|SHON|SDP|SU)\s*[:=]?\s*)?" + _AREA_NUMBER + r"\s*(?:m²|m2)(?![A-Za-z0-9])",
     re.I,
 )
 _AREA_ONLY_RE = re.compile(
-    r"^(?:(?:NRF|BGF|NGF|NUF|GF|GIA|NIA|GEA|IPMS\s*[123]?[AB]?|BVO|GBO|VVO|HNF|NNF|SHON|SDP|SU|A)\s*[:=]?\s*)?(\d+(?:[.,]\d+)?)\s*(?:m²|m2)$",
+    r"^(?:(?:NRF|BGF|NGF|NUF|GF|GIA|NIA|GEA|IPMS\s*[123]?[AB]?|BVO|GBO|VVO|HNF|NNF|SHON|SDP|SU|A)\s*[:=]?\s*)?" + _AREA_NUMBER + r"\s*(?:m²|m2)$",
     re.I,
 )
 _STACKED_ROOM_ID_RE = re.compile(
@@ -54,6 +56,41 @@ _XREF_RE = re.compile(
     re.I,
 )
 _STEEL_GRADE_RE = re.compile(r"^S(?:235|275|355|420|450|460|500|550|620|690|890|960)$", re.I)
+
+
+# In front of an area: a label or a colon makes "1 234,50" one number; a plain word ("Area 1 234,50") leaves it open.
+_AREA_LABEL_RE = re.compile(
+    r"(?:[:=]|\b(?:NRF|BGF|NGF|NUF|GF|GIA|NIA|GEA|IPMS\s*[123]?[AB]?|BVO|GBO|VVO|HNF|NNF|SHON|SDP|SU|ca\.?))\s*$|^\s*A\s*$",
+    re.I,
+)
+_AREA_WORD_RE = re.compile(r"(?:area|fläche|flaeche|oppervlakte|surface|superficie)\s*$", re.I)
+
+
+def find_area(txt: str) -> str | None:
+    """The area in a line of text. In "Raum 101 245,00 m²" the 101 is the room, so a plain space groups digits
+    only at the start of the line or after a label. None when the text does not say which is meant."""
+    m = _AREA_RE.search(txt)
+    if not m:
+        return None
+    before, written = txt[:m.start(1)], m.group(1)
+    if " " in written and before.strip() and not _AREA_LABEL_RE.search(before):
+        if _AREA_WORD_RE.search(before):
+            return None
+        written = written.rsplit(" ", 1)[-1]
+    return _area_value(written)
+
+
+def _area_value(written: str) -> str | None:
+    """The area as a plain decimal. None for `1.234`: one thousand or one and a bit, the drawing does not say."""
+    groups = re.split(r"[.,\s'’]", written)
+    marks = re.findall(r"[.,\s'’]", written)
+    if not marks:
+        return written
+    if len(marks) == 1 and marks[0] in ".,":
+        return None if len(groups[1]) == 3 and groups[0] != "0" else f"{groups[0]}.{groups[1]}"
+    if marks[-1] in ".," and marks[-1] not in marks[:-1]:
+        return "".join(groups[:-1]) + "." + groups[-1]
+    return "".join(groups)
 
 
 def _is_bare_year_or_standard_code(txt: str) -> bool:
@@ -104,12 +141,11 @@ def extract_drawing_entities(
         # 1. Single-line room stamps / labels
         m_rm = _ROOM_STAMP_RE.search(txt)
         if m_rm:
-            m_area = _AREA_RE.search(txt)
             rooms.append(
                 {
                     "room_id": m_rm.group(1),
                     "name": m_rm.group(2).strip(),
-                    "area_m2": m_area.group(1).replace(",", ".") if m_area else None,
+                    "area_m2": find_area(txt),
                     "bbox_norm": span.bbox_norm,
                     "raw_line": txt,
                 }
@@ -172,7 +208,7 @@ def extract_drawing_entities(
         if not m_area:
             continue
         ax, ay = _span_center(area_span)
-        area_val = m_area.group(1).replace(",", ".")
+        area_val = _area_value(m_area.group(1))
 
         # First check if a Pass-1 room label sits directly above this area span without an area yet
         attached_existing = False
@@ -255,6 +291,7 @@ def extract_drawing_entities(
         "rooms": rooms,
         "dimensions_count": len(dimensions),
         "dimensions_sample": dimensions[:40],
+        "dimension_values": [d["value"] for d in dimensions],
         "elevations": elevations,
         "grid_axes": grid_axes,
         "general_notes": list(dict.fromkeys(notes)),

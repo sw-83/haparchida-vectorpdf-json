@@ -16,6 +16,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 
 def normalize_opencde_metadata(
@@ -45,6 +46,16 @@ def load_opencde_sidecar(path: Path) -> dict[str, Any]:
     return normalize_opencde_metadata(raw)
 
 
+class _TokenStaysHome(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect to another server without the access token."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and urlsplit(new.full_url)[:2] != urlsplit(req.full_url)[:2]:
+            new.remove_header("Authorization")
+        return new
+
+
 class OpenCDEClient:
     """Minimal zero-dependency read-only client for buildingSMART openCDE Documents API."""
 
@@ -66,10 +77,10 @@ class OpenCDEClient:
             headers["Authorization"] = f"Bearer {token}"
         return headers
 
-    def _get_json(self, path: str) -> dict[str, Any]:
-        url = f"{self.server_url}/{path.lstrip('/')}"
+    def _get_json(self, url_or_path: str) -> dict[str, Any]:
+        url = url_or_path if url_or_path.startswith(("http://", "https://")) else f"{self.server_url}/{url_or_path.lstrip('/')}"
         req = urllib.request.Request(url, headers=self._headers(), method="GET")
-        with urllib.request.urlopen(req, timeout=self.timeout_sec) as resp:
+        with urllib.request.build_opener(_TokenStaysHome).open(req, timeout=self.timeout_sec) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
     def discover_versions(self) -> dict[str, Any]:
@@ -78,10 +89,5 @@ class OpenCDEClient:
 
     def get_document_metadata(self, metadata_url_or_path: str) -> dict[str, Any]:
         """Fetch and normalize a single openCDE document metadata object."""
-        if metadata_url_or_path.startswith(("http://", "https://")):
-            req = urllib.request.Request(metadata_url_or_path, headers=self._headers(), method="GET")
-            with urllib.request.urlopen(req, timeout=self.timeout_sec) as resp:
-                raw = json.loads(resp.read().decode("utf-8"))
-        else:
-            raw = self._get_json(metadata_url_or_path)
+        raw = self._get_json(metadata_url_or_path)
         return normalize_opencde_metadata(raw, server_url=self.server_url)

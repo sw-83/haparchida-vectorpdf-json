@@ -78,11 +78,28 @@ def _rev_sort_key(raw: str) -> tuple[int, int, int, str]:
     return (0, 0, 0, s)
 
 
+def is_plan_id(value: str) -> bool:
+    """False for the number of a standard, such as DIN-EN-ISO-7200."""
+    return value.split("-", 1)[0].upper() not in _STANDARD_ID_PREFIXES
+
+
+def is_revision(value: str) -> bool:
+    """`C`, `b`, `AB`, `03`, `P02.01`; not a word such as `by`, `der` or `Datum` that follows `Revision` or `Index`."""
+    return bool(re.fullmatch(r"[A-Za-z]|[A-Z]{2}|[A-Za-z]{0,3}\d{1,4}(?:\.\d{1,2})?", value)) and value not in {"BY", "NO", "NR", "OF"}
+
+
+def _pick_status(text: str) -> str | None:
+    """The first status that is not negated: `nicht freigegeben` does not say `freigegeben`."""
+    for m in _STATUS_RE.finditer(text):
+        if not re.search(r"\b(?:not(?:\s+yet)?|nicht|noch\s+nicht|non|pas|niet)\s+$", text[:m.start()], re.I):
+            return re.sub(r"\s+", " ", m.group(1)).strip()
+    return None
+
+
 def _pick_plan_id(text: str) -> str | None:
     for m in _PLAN_ID_RE.finditer(text):
         cand = re.sub(r"\s+", " ", m.group(1)).strip()
-        first_tok = cand.split("-", 1)[0].upper()
-        if first_tok in _STANDARD_ID_PREFIXES:
+        if not is_plan_id(cand):
             continue
         return cand
     return None
@@ -90,6 +107,7 @@ def _pick_plan_id(text: str) -> str | None:
 
 def _pick_latest_revision(text: str) -> str | None:
     cands = [re.sub(r"\s+", " ", m.group(1)).strip() for m in _REV_RE.finditer(text)]
+    cands = [c for c in cands if is_revision(c)]
     if not cands:
         return None
     best_idx, best_val = 0, cands[0]
@@ -159,7 +177,7 @@ def parse_plankopf(
         _search_field("sheet_number", _SHEET_NO_RE)
     _search_picker("revision", _pick_latest_revision)
     _search_picker("issue_date", _pick_latest_date)
-    _search_field("status", _STATUS_RE)
+    _search_picker("status", _pick_status)
 
     # Scales (metric + imperial)
     scales: list[str] = []
